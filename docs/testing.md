@@ -1,5 +1,19 @@
 # Tests du cœur
 
+## Préversion publiée — build 46
+
+La [préversion v0.2.0-beta.6](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.6), publiée le 2 décembre 2026, distribue le DMG arm64 du build 46 et son fichier SHA-256. Le tag cible `9db5ed2bef9ed6899c987cd199ca31a4174c02be`. Le [workflow macOS 46899469586](https://github.com/byalmaz/iTelier/actions/runs/46899469586) a réussi les 156 tests XCTest, le helper inerte, l’intégrité des dépendances, la compilation, les tests de firmware de composant sur le bundle final, puis la création du ZIP et du DMG déposés en artifact.
+
+Le DMG fait **97 669 608 octets**, avec l’empreinte `e3187ec4103d12ad1b73a7d5ac1596ae1838caaf32b80ae6cd70e49feb793332`, identique à l’empreinte calculée par GitHub pour l’asset publié ; le lien public répond HTTP 200. Le bundle et le DMG ont été construits depuis un worktree propre du commit, sans les modifications locales non commitées.
+
+## Build 46 — santé de la batterie
+
+La fiche **Informations de l’appareil** affiche la capacité maximale de la batterie dans un anneau, avec une appréciation fondée sur le seuil de 80 % retenu par Apple (Normale ou Dégradée), les cycles et le niveau de charge. Les détails GasGauge et AppleSmartBattery sont lus à l’ouverture de la fiche.
+
+La Vérification annonçait 2 % sur un iPhone de test dont GasGauge renvoie `FullChargeCapacity` = 100, un pourcentage : la recherche par clé parcourait GasGauge avant le registre et divisait cette valeur par `DesignCapacity` en mAh. Elle utilise maintenant `BatteryMetrics`, comme la fenêtre Batterie : capacité nominale / capacité de conception, lues dans la même source et arrondies à l’entier inférieur partout. Lecture seule sur l’iPhone de test (390 cycles) : 3 639 mAh nominaux sur 3 945 mAh de conception, soit 92 %, la valeur affichée par 3uTools ; la capacité brute de 3 668 mAh aurait donné 93 %.
+
+Validation locale du 2 décembre : **156 tests du cœur réussis** dans un worktree propre, dont deux nouveaux construits sur ces valeurs ; l’ancien code reproduit « 2 % · attention ». Helper de restauration inerte, intégrité des dépendances, contrôle de la marque (sources et bundle) et tests de firmware de composant sur le bundle final réussis. Rendu de la carte en clair et en sombre vérifié hors écran. Aucune restauration ni sauvegarde n’a été lancée.
+
 ## Préversion publiée — build 45
 
 La [préversion v0.2.0-beta.5](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.5), publiée le 8 octobre 2026, distribue le DMG arm64 du build 45 et son fichier SHA-256. Le tag cible `c2a1aed72e1043674484e1bdd173dbfcaeebbcad`. Le [workflow macOS 37829969367](https://github.com/byalmaz/iTelier/actions/runs/37829969367) a réussi les 154 tests XCTest, le helper inerte, les six tests d’intégrité des dépendances, la compilation et les trois nouveaux tests de firmware de composant sur le bundle final, puis la création du ZIP et du DMG déposés en artifact.

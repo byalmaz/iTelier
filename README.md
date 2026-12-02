@@ -11,13 +11,13 @@
 
 ## Télécharger
 
-[Télécharger iTelier pour Mac Apple Silicon (.dmg)](https://github.com/byalmaz/iTelier/releases/download/v0.2.0-beta.5/iTelier-macOS-arm64.dmg) · [Notes de la préversion](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.5)
+[Télécharger iTelier pour Mac Apple Silicon (.dmg)](https://github.com/byalmaz/iTelier/releases/download/v0.2.0-beta.6/iTelier-macOS-arm64.dmg) · [Notes de la préversion](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.6)
 
-Préversion 0.2.0 (build 45), pour macOS 14 ou plus récent. Ouvrir le DMG et faire glisser iTelier dans Applications. Cette distribution de développement utilise une signature ad hoc et n’est pas notariée.
+Préversion 0.2.0 (build 46), pour macOS 14 ou plus récent. Ouvrir le DMG et faire glisser iTelier dans Applications. Cette distribution de développement utilise une signature ad hoc et n’est pas notariée.
 
 ## État du projet
 
-Version de développement 0.2.0 (build 45), macOS 14 ou plus récent. Les outils USB embarqués viennent des paquets officiels Homebrew ciblés Sonoma et des sources officielles épinglées d’idevicerestore et de libtatsu.
+Version de développement 0.2.0 (build 46), macOS 14 ou plus récent. Les outils USB embarqués viennent des paquets officiels Homebrew ciblés Sonoma et des sources officielles épinglées d’idevicerestore et de libtatsu.
 
 - Application native, avec mode de démonstration pour explorer l’interface sans appareil.
 - Outils de détection USB, de diagnostic et de restauration libimobiledevice/libirecovery/idevicerestore inclus dans l’app, avec leurs bibliothèques.
@@ -35,7 +35,7 @@ Version de développement 0.2.0 (build 45), macOS 14 ou plus récent. Les outils
 
 Les tests sur de vrais appareils restent nécessaires avant une version stable, en particulier pour les changements de mode USB et les restaurations complètes. Un build réussi ne prouve pas qu’une restauration a été testée.
 
-Validation du 8 octobre 2026 : **154 tests du cœur réussis**, en local et sur GitHub, avec helper de restauration inerte et trois nouveaux tests du runtime. Le build 45 corrige la sélection du firmware Yonkers par libtatsu et le routage IR1 du moteur. Le défaut est reproduit sur l’ancien bundle ; la bibliothèque corrigée passe les quatre cas de sélection et le code amont passe cinq cas de routage. Le cache d’un ancien moteur est refusé lors de la fabrication. La case explicite **Conserver les données de l’appareil** reste disponible, avec la version et le build déclarés puis confirmés en récupération/DFU ; une saisie incorrecte peut compromettre les données. Le bundle release `arm64` et son DMG ont été vérifiés, dont la signature stricte, les permissions et l’empreinte du téléchargement public. Les versions précédentes ont validé la migration des données, le choix du chiffrement sur OFF et la lecture USB de l’aperçu personnel de l’écran verrouillé. L’app refuse une fausse réussite moteur et exige une confirmation terminale sans erreur fatale ; **la restauration complète et le démarrage sur un appareil physique restent à valider**. Voir [la portée de cette validation](docs/testing.md).
+Validation du 2 décembre 2026 : **156 tests du cœur réussis**, en local et sur GitHub, avec helper de restauration inerte et tests du runtime sur le bundle final. Le build 46 affiche la santé de la batterie dans la fiche de l’appareil et corrige la Vérification, qui pouvait annoncer 2 % de capacité maximale en lisant une valeur GasGauge exprimée en pourcentage : elle indique maintenant 92 % sur l’iPhone de test, comme 3uTools. Le build 45 a corrigé la sélection du firmware Yonkers par libtatsu et le routage IR1 du moteur. Le défaut est reproduit sur l’ancien bundle ; la bibliothèque corrigée passe les quatre cas de sélection et le code amont passe cinq cas de routage. Le cache d’un ancien moteur est refusé lors de la fabrication. La case explicite **Conserver les données de l’appareil** reste disponible, avec la version et le build déclarés puis confirmés en récupération/DFU ; une saisie incorrecte peut compromettre les données. Le bundle release `arm64` et son DMG ont été vérifiés, dont la signature stricte, les permissions et l’empreinte du téléchargement public. Les versions précédentes ont validé la migration des données, le choix du chiffrement sur OFF et la lecture USB de l’aperçu personnel de l’écran verrouillé. L’app refuse une fausse réussite moteur et exige une confirmation terminale sans erreur fatale ; **la restauration complète et le démarrage sur un appareil physique restent à valider**. Voir [la portée de cette validation](docs/testing.md).
 
 ## Compiler et lancer
 

@@ -1,5 +1,21 @@
 # Tests du cœur
 
+## Préversion publiée — build 47
+
+La [préversion v0.2.0-beta.7](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.7), publiée le 2 décembre 2026, distribue le DMG arm64 du build 47 et son fichier SHA-256. Le tag cible `058b4601a514919fd2563c654ac11145a0a4be96`. Le [workflow macOS 46919017533](https://github.com/byalmaz/iTelier/actions/runs/46919017533) a réussi les 169 tests XCTest, le helper inerte, l’intégrité des dépendances, la compilation, les tests de firmware de composant sur le bundle final, puis la création du ZIP et du DMG déposés en artifact.
+
+Le DMG fait **98 430 640 octets**, avec l’empreinte `58296a0ead10ce897eaa51ca9dc95239a8624da6f3156cd5d7b7c5cadc9b1ae7`, identique à l’empreinte calculée par GitHub pour l’asset publié ; le lien public répond HTTP 200. Le bundle et le DMG ont été construits depuis un worktree propre du commit, sans les modifications locales non commitées.
+
+## Build 47 — dix langues, Personnalisation et iPhone Duo
+
+L’interface existe en dix langues : français (source), anglais, chinois simplifié, hindi, espagnol, arabe, bengali, portugais du Brésil, russe et indonésien. Chaque table est indexée par le texte source français ; une chaîne absente s’affiche en anglais. L’arabe passe l’interface de droite à gauche, dates et nombres gardent les chiffres latins, et les petits titres ne sont plus espacés en arabe, hindi, bengali et chinois, où l’espacement détachait les lettres. Les phrases comptées passent par `AppLocalization.counted` : la ligne de comparaison de la Vérification injectait des mots français, y compris en anglais. Les traductions ont été produites par IA, une langue par agent, puis validées automatiquement (arguments, espaces de début et de fin, sauts de ligne) ; une relecture par des locuteurs natifs reste à faire.
+
+La carte Personnalisation présente le thème en vignettes (Sombre, Clair, Système) et les langues par leur nom natif, avec leur nom traduit dessous. La visite guidée affiche un globe à côté du choix de langue ; les liens d’aide Apple s’ouvrent dans la langue choisie ; les libellés longs de la barre latérale passent sur deux lignes.
+
+iPhone Duo (iPhone19,4, V68AP), lu en lecture seule sur l’appareil branché : nom « iPhone Duo » quand macOS n’annonce que « iPhone », caméras `AppleCamera` dont la seconde caméra avant, seconde dalle et seconde vitre, capteur Touch ID (`AppleMesaSEPDriver`) et test guidé Touch ID sans composant Face ID, deux batteries (103 %, 23 cycles) et « Batterie en charge » Oui au lieu de 1.
+
+Validation locale du 2 décembre : **169 tests du cœur réussis** dans un worktree propre, dont sept de traduction et six pour l’iPhone Duo. Helper de restauration inerte, intégrité des dépendances, contrôle de la marque (sources et bundle) et tests de firmware de composant sur le bundle final réussis. Rendus hors écran de la carte, de la visite guidée et de la fenêtre principale en mode aperçu, avec un dossier personnel isolé par `CFFIXED_USER_HOME`, en arabe, russe, hindi, chinois, bengali et espagnol, en clair et en sombre. Aucune restauration ni sauvegarde n’a été lancée.
+
 ## Préversion publiée — build 46
 
 La [préversion v0.2.0-beta.6](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.6), publiée le 2 décembre 2026, distribue le DMG arm64 du build 46 et son fichier SHA-256. Le tag cible `9db5ed2bef9ed6899c987cd199ca31a4174c02be`. Le [workflow macOS 46899469586](https://github.com/byalmaz/iTelier/actions/runs/46899469586) a réussi les 156 tests XCTest, le helper inerte, l’intégrité des dépendances, la compilation, les tests de firmware de composant sur le bundle final, puis la création du ZIP et du DMG déposés en artifact.

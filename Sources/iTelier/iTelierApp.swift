@@ -14,6 +14,7 @@ struct iTelierApp: App {
                 .environmentObject(model)
                 .preferredColorScheme(model.appearance.colorScheme)
                 .environment(\.locale, model.language.locale)
+                .environment(\.layoutDirection, model.language.layoutDirection)
                 .frame(minWidth: 1060, minHeight: 740)
                 .onAppear { NSApp.setActivationPolicy(.regular) }
             } else {

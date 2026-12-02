@@ -73,17 +73,34 @@ struct DiagnosticReading: Sendable {
         return value
     }
 
+    /// Camera drivers that publish module serials: AppleH…CamIn, or AppleCamera on devices whose
+    /// camera runs in an exclave (iPhone Duo). Only these exact names are ever queried.
     static func cameraEntries(_ data: Data) throws -> [String] {
+        let names = try serviceNames(data)
+        return Array(names.filter { $0 == "AppleCamera" || $0.range(of: "^AppleH[0-9]{1,3}CamIn$", options: .regularExpression) != nil }
+            .sorted().prefix(4))
+    }
+
+    /// Touch ID is announced by its AppleMesa driver. Face ID has no equally stable public name
+    /// here, so its absence stays unknown rather than becoming Face ID.
+    static func biometricSensor(_ data: Data) throws -> BiometricSensor? {
+        try serviceNames(data).contains("AppleMesaSEPDriver") ? .touchID : nil
+    }
+
+    private static func serviceNames(_ data: Data) throws -> Set<String> {
         let object = try DeviceParser.plist(data)
         var names = Set<String>()
         func visit(_ value: Any) {
             if let dict = value as? [String: Any] {
-                if let name = dict["name"] as? String,
-                   name.range(of: "^AppleH[0-9]{1,3}CamIn$", options: .regularExpression) != nil { names.insert(name) }
+                if let name = dict["name"] as? String { names.insert(name) }
                 for child in dict.values where child is [String: Any] || child is [Any] { visit(child) }
             } else if let array = value as? [Any] { array.forEach(visit) }
         }
         visit(object)
-        return Array(names.sorted().prefix(4))
+        return names
     }
+}
+
+public enum BiometricSensor: String, Codable, Sendable {
+    case faceID, touchID
 }

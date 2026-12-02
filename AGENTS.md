@@ -18,7 +18,7 @@ Une réservation `en cours` de plus de 2 heures sans modification des fichiers c
 ### Fichiers partagés et conventions anti-conflit
 
 - **Tests** : ajouter les nouveaux tests dans un fichier par domaine (`Tests/iTelierCoreTests/<Domaine>Tests.swift`), plutôt que d’allonger `CoreValidationTests.swift`. `scripts/test-core.sh` exécute tous les fichiers du dossier ; chaque fichier déclare exactement une classe `XCTestCase`, avec des méthodes `test…()` sans paramètre.
-- **Traductions** (`Sources/iTelierCore/EnglishStrings.swift`) : uniquement des ajouts de lignes, jamais de tri ni de réorganisation. Toute nouvelle chaîne `L("…")` visible reçoit sa traduction anglaise.
+- **Traductions** (`Sources/iTelierCore/EnglishStrings.swift` et les tables `*Strings.swift` des autres langues) : uniquement des ajouts de lignes, jamais de tri ni de réorganisation. Toute nouvelle chaîne `L("…")` visible reçoit sa traduction anglaise ; ajouter aussi les autres langues quand c’est possible, sinon la chaîne s’affiche en anglais. Les arguments `{0}`, `{1}`… et les espaces de début et de fin restent identiques à la source (`LocalizationTests`).
 - **Fichiers centraux** (`AppModel.swift`, `Package.swift`, `scripts/build-app.sh`) : modifications minimales et réservation obligatoire.
 
 ## Commandes

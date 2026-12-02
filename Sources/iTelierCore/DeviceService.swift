@@ -149,7 +149,14 @@ public struct DeviceService: Sendable {
             let result = try await command(tool, ["-u", device.id, "ioreg", "IOService"], timeout: 12, outputLimit: 4 * 1_024 * 1_024)
             let reading = try DiagnosticReading.decode(id: "services", title: L("Inventaire IOService"), data: result.stdout)
             readings.append(DiagnosticReading(id: reading.id, title: reading.title, values: [:], status: reading.status, detail: reading.detail))
-            if reading.status == .read { cameraNames = try DiagnosticReading.cameraEntries(result.stdout) }
+            if reading.status == .read {
+                cameraNames = try DiagnosticReading.cameraEntries(result.stdout)
+                if let sensor = try DiagnosticReading.biometricSensor(result.stdout) {
+                    readings.append(DiagnosticReading(id: "biometrics", title: L("Inventaire IOService"),
+                        values: ["BiometricSensor": sensor.rawValue], status: .read,
+                        detail: L("Capteur annoncé par son pilote dans l’inventaire IOService.")))
+                }
+            }
         } catch is CancellationError { throw CancellationError() }
         catch { readings.append(.failure(id: "services", title: L("Inventaire IOService"), error: error)) }
         // Target the actual driver names when advertised; bounded fallback for older diagnostic servers.

@@ -69,24 +69,11 @@ struct SettingsView: View {
                 Spacer()
                 Button { dismiss() } label: { CloseGlyph() }.buttonStyle(.plain).accessibilityLabel(L("Fermer la configuration"))
             }
-            Surface(padding: 18) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(L("Personnalisation")).font(.system(size: 15, weight: .medium))
-                    Picker(L("Apparence"), selection: $model.appearance) {
-                        ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
-                    }.pickerStyle(.segmented)
-                    Picker(L("Langue"), selection: $model.language) {
-                        ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
-                    }.pickerStyle(.segmented).disabled(model.busy)
-                    Text(L("Les menus macOS suivent la langue choisie au prochain lancement."))
-                        .font(.system(size: 11)).foregroundStyle(Palette.secondary)
-                    Button(L("Revoir la visite guidée")) {
-                        dismiss()
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 350_000_000)
-                            model.showOnboarding = true
-                        }
-                    }.buttonStyle(QuietButtonStyle()).disabled(model.busy)
+            PersonalizationCard {
+                dismiss()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    model.showOnboarding = true
                 }
             }
             Button(L("Guide de restauration Vision Pro")) { showVisionGuide = true }.buttonStyle(QuietButtonStyle())

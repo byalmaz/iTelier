@@ -131,6 +131,8 @@ struct BatteryFigures {
                 (L("Capacité à pleine charge"), measure(metrics.fullCapacity, "mAh").map { full in ratio.map { "\(full) (\($0))" } ?? full }),
                 (L("Capacité de conception"), measure(metrics.designCapacity, "mAh")),
                 (L("Cycles de charge"), metrics.cycles.map(String.init))]
+            // iPhone Duo: two packs; the capacities above are their totals.
+            + (metrics.packCount.map { $0 > 1 } == true ? [(L("Nombre de batteries"), metrics.packCount.map(String.init))] : [])
     }
     var powerRows: [(String, String?)] {
         [(L("État"), information?.powerState == nil ? nil : state.title),

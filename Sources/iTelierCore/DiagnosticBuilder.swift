@@ -128,8 +128,15 @@ enum DiagnosticBuilder {
         } else {
             read("battery-health", L("Capacité maximale"), .battery, nil)
         }
-        read("battery-charging", L("Batterie en charge"), .battery,
-             lookup(["BatteryIsCharging", "IsCharging"], sources: batterySources),
+        // ideviceinfo and IORegistry publish this flag as 1/0 or true/false; show it as a plain answer.
+        let charging = lookup(["BatteryIsCharging", "IsCharging"], sources: batterySources).map { value -> String in
+            switch value.trimmingCharacters(in: .whitespaces).lowercased() {
+            case "1", "true", "yes": return L("Oui")
+            case "0", "false", "no": return L("Non")
+            default: return value
+            }
+        }
+        read("battery-charging", L("Batterie en charge"), .battery, charging,
              detail: L("État de charge déclaré lors de la lecture."))
 
         serial("logic-board-serial", L("Série de la carte logique"), .components, mappings: [
@@ -137,6 +144,13 @@ enum DiagnosticBuilder {
         serial("front-camera-serial", L("Série de la caméra avant"), .components, mappings: [
             ("camera", ["IORegistry.FrontCameraModuleSerialNumString"]),
             ("gestalt", ["MobileGestalt.FrontFacingCameraModuleSerialNumber"]), ("base", ["FrontCameraSerialNumber"])])
+        // Foldables (iPhone Duo) add a second front camera, a second panel and a second cover glass.
+        // These rows appear only when the device publishes them, never as noise on other models.
+        let cameraKeys = Set(readings.filter { $0.id.hasPrefix("camera-") }.flatMap(\.values.keys))
+        let secondFrontKeys = ["IORegistry.FrontCameraRenoModuleSerialNumString", "IORegistry.FrontCameraRenoSNUM"]
+        if secondFrontKeys.contains(where: cameraKeys.contains) {
+            serial("second-front-camera-serial", L("Série de la seconde caméra avant"), .components, mappings: [("camera", secondFrontKeys)])
+        }
         serial("rear-camera-serial", L("Série de la caméra arrière"), .components, mappings: [
             ("camera", ["IORegistry.BackCameraModuleSerialNumString", "IORegistry.BackCameraSNUM"]),
             ("gestalt", ["MobileGestalt.BackFacingCameraModuleSerialNumber"]), ("base", ["RearCameraSerialNumber"])])
@@ -151,6 +165,14 @@ enum DiagnosticBuilder {
             ("base", ["ScreenSerialNumber", "DisplaySerialNumber"]), ("gestalt", ["MobileGestalt.ScreenSerialNumber"])])
         serial("coverglass-serial", L("Identifiant de la vitre"), .components, mappings: [
             ("product", ["IORegistry.coverglass-serial-number"])])
+        let productKeys = Set((readings.first { $0.id == "product" }?.values ?? [:]).keys)
+        if productKeys.contains("IORegistry.raw-panel-serial-number-2") || productKeys.contains("IORegistry.coverglass-serial-number-2") {
+            serial("second-screen-serial", L("Identifiant de la seconde dalle (brut)"), .components, mappings: [
+                ("product", ["IORegistry.raw-panel-serial-number-2"])],
+                note: L("Cette donnée brute peut regrouper plusieurs champs séparés par +. Elle est conservée entière, sans en déduire arbitrairement un numéro de série court."))
+            serial("second-coverglass-serial", L("Identifiant de la seconde vitre"), .components, mappings: [
+                ("product", ["IORegistry.coverglass-serial-number-2"])])
+        }
         serial("ir-camera-serial", L("Série de la caméra infrarouge"), .components, mappings: [
             ("camera", ["IORegistry.FrontIRCameraModuleSerialNumString"]), ("gestalt", ["MobileGestalt.FrontFacingIRCameraModuleSerialNumber"])])
         serial("projector-serial", L("Série du projecteur de points"), .components, mappings: [
@@ -161,8 +183,16 @@ enum DiagnosticBuilder {
             ("product", ["IORegistry.ambient-light-sensor-serial-num"])])
         manual("parts-authenticity", L("Authenticité des pièces"), .components,
                L("La lecture d’un numéro de série ne certifie pas une pièce d’origine. Consultez Réglages > Général > Informations > Historique des pièces et des réparations, lorsque disponible."))
-        manual("face-id", L("Face ID / Touch ID"), .components,
-               L("Testez le déverrouillage biométrique sur l’appareil. Les protocoles publics utilisés ici ne permettent pas de certifier le fonctionnement des capteurs."))
+        if readings.first(where: { $0.id == "biometrics" })?.values["BiometricSensor"] == BiometricSensor.touchID.rawValue {
+            items.append(CheckItem(id: "biometric-sensor", title: L("Capteur biométrique"), category: .components, actual: "Touch ID", status: .read,
+                detail: L("Capteur Touch ID annoncé par le pilote AppleMesa dans l’inventaire IOService. Sa présence ne certifie pas son fonctionnement."),
+                source: L("Inventaire IOService")))
+            manual("face-id", L("Touch ID"), .components,
+                   L("Testez le déverrouillage par empreinte sur l’appareil. Les protocoles publics utilisés ici ne permettent pas de certifier le fonctionnement du capteur."))
+        } else {
+            manual("face-id", L("Face ID / Touch ID"), .components,
+                   L("Testez le déverrouillage biométrique sur l’appareil. Les protocoles publics utilisés ici ne permettent pas de certifier le fonctionnement des capteurs."))
+        }
         read("activation-state", L("État d’activation"), .security, lookup(["ActivationState"], sources: [base]),
              detail: L("État d’activation lu dans lockdown. Il ne renseigne pas le verrouillage d’activation iCloud."))
         manual("activation-lock", L("Verrouillage d’activation"), .security,

@@ -177,7 +177,7 @@ Les sauvegardes et restaurations réelles sur appareil physique restent à valid
 
 ### Personnalisation et prise en main
 
-iTelier propose une visite guidée au premier lancement, accessible ensuite dans Configuration. Les réglages permettent de choisir le thème sombre (par défaut), clair ou système, ainsi que le français ou l’anglais. La rubrique Infos présente le projet, conçu en Belgique 🇧🇪.
+iTelier propose une visite guidée au premier lancement, accessible ensuite dans Configuration. Les réglages permettent de choisir le thème sombre (par défaut), clair ou système, ainsi que la langue parmi dix : français, anglais, chinois simplifié, hindi, espagnol, arabe (de droite à gauche), bengali, portugais du Brésil, russe et indonésien. La rubrique Infos présente le projet, conçu en Belgique 🇧🇪.
 
 Le Dock affiche la progression des opérations. Son menu donne accès aux appareils et aux rubriques, ainsi qu’à Pause/Reprendre pour un téléchargement. Une restauration ne peut pas être mise en pause pendant l’écriture du firmware.
 

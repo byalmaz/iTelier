@@ -104,7 +104,7 @@ struct FirmwareBrowserView: View {
 
     private var devicePane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("MODÈLE")).font(.system(size: 10, weight: .medium)).tracking(1.4)
+            Text(L("MODÈLE")).font(.system(size: 10, weight: .medium)).letterSpacing(1.4)
                 .foregroundStyle(Palette.secondary)
             Picker(L("Famille d’appareils"), selection: $family) {
                 Text("iPhone").tag("iPhone")

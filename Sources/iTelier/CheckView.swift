@@ -9,12 +9,14 @@ struct CheckView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             if let device = model.device, FaceIDTest.supportsGuidedTest(device) {
+                let touch = FaceIDTest.sensor(for: device, report: model.currentReport) == .touchID
                 Surface(padding: 18) {
                     HStack(spacing: 16) {
-                        GlassIcon(systemName: "faceid", size: 48, color: Palette.accent).accessibilityHidden(true)
+                        GlassIcon(systemName: touch ? "touchid" : "faceid", size: 48, color: Palette.accent).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(L("Test Face ID")).font(.system(size: 17, weight: .medium))
-                            Text(L("Vérifiez le déverrouillage et consultez les informations disponibles sur TrueDepth."))
+                            Text(touch ? L("Test Touch ID") : L("Test Face ID")).font(.system(size: 17, weight: .medium))
+                            Text(touch ? L("Vérifiez le déverrouillage par empreinte avec Touch ID.")
+                                       : L("Vérifiez le déverrouillage et consultez les informations disponibles sur TrueDepth."))
                                 .font(.system(size: 12)).foregroundStyle(Palette.secondary)
                         }
                         Spacer()
@@ -59,7 +61,7 @@ struct CheckView: View {
                         Text(L("VALEUR LUE")).frame(width: 222, alignment: .leading)
                         Text(L("RÉFÉRENCE")).frame(width: 105, alignment: .leading)
                         Text(L("RÉSULTAT")).frame(width: 126, alignment: .leading)
-                    }.font(.system(size: 10, weight: .medium)).tracking(1)
+                    }.font(.system(size: 10, weight: .medium)).letterSpacing(1)
                         .foregroundStyle(Palette.secondary).padding(.horizontal, 22).padding(.vertical, 17)
                     ForEach(CheckCategory.displayOrder, id: \.rawValue) { group in
                         let items = report.items.filter { $0.category == group && (category == nil || category == group) }
@@ -167,7 +169,10 @@ struct CheckView: View {
                             let different = report.items.filter { $0.referenceMatch == .different }.count
                             let initial = report.items.contains { $0.referenceMatch == .initial }
                             Text(initial ? L("Relevé initial enregistré. Relancez le Check pour comparer une nouvelle lecture.")
-                                 : L("\(same) \(same == 1 ? "valeur identique" : "valeurs identiques") · \(different) \(different > 1 ? "écarts" : "écart") · \(reference.values.count) valeurs de référence"))
+                                 : [AppLocalization.counted(same, one: "\(same) valeur identique", other: "\(same) valeurs identiques"),
+                                    AppLocalization.counted(different, one: "\(different) écart", other: "\(different) écarts"),
+                                    AppLocalization.counted(reference.values.count, one: "\(reference.values.count) valeur de référence",
+                                                            other: "\(reference.values.count) valeurs de référence")].joined(separator: " · "))
                                 .font(.system(size: 12)).foregroundStyle(different > 0 ? Palette.amber : Palette.accent)
                         }
                         Text(L("Enregistrez ce Check ou importez un ancien rapport du même appareil. Les références sont conservées sur ce Mac et rechargées aux prochains contrôles. Les mesures évolutives et tests manuels ne sont pas comparés. L’origine usine des pièces n’est pas certifiée."))

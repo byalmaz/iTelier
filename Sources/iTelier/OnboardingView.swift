@@ -17,9 +17,11 @@ struct OnboardingView: View {
             HStack {
                 Text("iTelier").font(.system(size: 16, weight: .semibold))
                 Spacer()
+                // Globe universel : la langue se trouve même sans lire le français.
+                Image(systemName: "globe").font(.system(size: 14)).foregroundStyle(Palette.secondary).accessibilityHidden(true)
                 Picker(L("Langue"), selection: $model.language) {
                     ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
-                }.frame(width: 130).labelsHidden()
+                }.frame(width: 180).labelsHidden()
                 Button { model.finishOnboarding() } label: { CloseGlyph() }
                     .buttonStyle(.plain).accessibilityLabel(L("Fermer la visite")).keyboardShortcut(.cancelAction)
             }

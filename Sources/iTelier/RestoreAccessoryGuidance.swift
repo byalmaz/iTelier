@@ -21,7 +21,7 @@ struct RestoreAccessoryGuidance: View {
                         HStack(spacing: 16) {
                             Link(L("Ouvrir les réglages macOS"), destination: URL(string: "x-apple.systempreferences:com.apple.preference.security")!)
                                 .buttonStyle(QuietButtonStyle())
-                            Link(L("Aide Apple"), destination: URL(string: "https://support.apple.com/fr-fr/102282")!)
+                            Link(L("Aide Apple"), destination: AppLocalization.appleSupportURL(article: "102282"))
                                 .foregroundStyle(Palette.accent)
                         }
                     }.padding(.top, 10)

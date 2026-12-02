@@ -28,6 +28,7 @@ public struct CheckReference: Codable, Sendable {
         "battery-serial", "logic-board-serial", "front-camera-serial", "rear-camera-serial",
         "ultrawide-camera-serial", "telephoto-camera-serial", "screen-serial", "screen-module-serial",
         "coverglass-serial", "ir-camera-serial", "projector-serial", "lidar-serial", "ambient-light-serial",
+        "second-front-camera-serial", "second-screen-serial", "second-coverglass-serial",
         "wifi", "bluetooth", "imei"
     ]
 

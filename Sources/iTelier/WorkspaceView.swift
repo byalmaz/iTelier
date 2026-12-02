@@ -36,7 +36,7 @@ struct WorkspaceView: View {
                                     HStack(spacing: 16) {
                                         Button(L("Réessayer")) { Task { await model.refresh() } }
                                             .disabled(!model.canRefreshDevices)
-                                        Link(L("Aide Apple"), destination: URL(string: "https://support.apple.com/fr-fr/108643")!)
+                                        Link(L("Aide Apple"), destination: AppLocalization.appleSupportURL(article: "108643"))
                                     }.buttonStyle(.plain).foregroundStyle(Palette.accent).font(.system(size: 12, weight: .medium)).padding(.top, 3)
                                 }
                                 Spacer(minLength: 0)
@@ -143,7 +143,9 @@ struct WorkspaceView: View {
                                 .compositingGroup()
                                 .saturation(hoveredPage == page || model.page == page ? 1 : 0)
                                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hoveredPage == page || model.page == page)
-                            Text(page.title).font(.system(size: 13, weight: .medium))
+                            // Deux lignes si besoin : « Резервные копии », « Copias de seguridad ».
+                            Text(page.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                             if page == .restore && model.isRestoring { ProgressView().controlSize(.mini) }
                         }.foregroundStyle(model.page == page ? Palette.ink : Palette.secondary)
@@ -193,6 +195,7 @@ struct WorkspaceView: View {
                     } else { Text(L("SN indisponible")).font(.system(size: 10)) }
                 }
                 Text(L("USB · local · open source")).font(.system(size: 10)).foregroundStyle(Palette.secondary.opacity(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
             }.foregroundStyle(Palette.secondary).padding(.horizontal, 27).padding(.bottom, 31)
             Button { model.showSettings = true } label: {
                 HStack(spacing: 13) {

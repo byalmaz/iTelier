@@ -89,8 +89,15 @@ struct Eyebrow: View {
     let text: String
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold)).tracking(1.7)
+            .font(.system(size: 10, weight: .semibold)).letterSpacing(1.7)
             .foregroundStyle(Palette.secondary)
+    }
+}
+extension View {
+    /// Espacement des petits titres en capitales. Aucun en arabe, hindi et bengali, où il détacherait
+    /// les lettres liées, ni en chinois, dont les caractères sont déjà espacés et sans capitales.
+    func letterSpacing(_ value: CGFloat) -> some View {
+        tracking(["ar", "hi", "bn", "zh-Hans"].contains(AppLocalization.language) ? 0 : value)
     }
 }
 struct StatusBadge: View {
@@ -189,7 +196,9 @@ extension DiagnosticReport {
     var unavailable: Int { items.filter { [.unavailable, .unsupported, .readFailed].contains($0.status) }.count }
     var readFailures: Int { sources?.filter { $0.status == .readFailed }.count ?? 0 }
     var summary: String {
-        readFailures > 0 ? L("Lecture partielle · \(readFailures) source\(readFailures > 1 ? "s" : "") à relancer") : attention > 0 ? L("\(attention) point\(attention > 1 ? "s" : "") à examiner")
+        readFailures > 0 ? AppLocalization.counted(readFailures, one: "Lecture partielle · \(readFailures) source à relancer",
+                                                   other: "Lecture partielle · \(readFailures) sources à relancer")
+            : attention > 0 ? AppLocalization.counted(attention, one: "\(attention) point à examiner", other: "\(attention) points à examiner")
             : L("Lecture terminée")
     }
 }

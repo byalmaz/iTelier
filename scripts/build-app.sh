@@ -74,10 +74,11 @@ for resource_bundle in "$binary_directory/iTelier_iTelier.bundle"; do
   fi
 done
 # Main-bundle localization lets AppKit translate its standard menus and panels.
-mkdir -p "$staged_bundle/Contents/Resources/fr.lproj"
-cp "$project_directory/Sources/iTelier/Resources/fr.lproj/InfoPlist.strings" "$staged_bundle/Contents/Resources/fr.lproj/InfoPlist.strings"
-mkdir -p "$staged_bundle/Contents/Resources/en.lproj"
-cp "$project_directory/Sources/iTelier/Resources/en.lproj/InfoPlist.strings" "$staged_bundle/Contents/Resources/en.lproj/InfoPlist.strings"
+# Keep this list in sync with CFBundleLocalizations below and AppLocalization.languages.
+for localization in fr en zh-Hans hi es ar bn pt-BR ru id; do
+  mkdir -p "$staged_bundle/Contents/Resources/$localization.lproj"
+  cp "$project_directory/Sources/iTelier/Resources/$localization.lproj/InfoPlist.strings" "$staged_bundle/Contents/Resources/$localization.lproj/InfoPlist.strings"
+done
 python3 "$script_directory/bundle-runtime.py" "$runtime_directory" "$staged_bundle"
 cp "$binary_directory/iTelierRestoreHost" "$staged_bundle/Contents/Helpers/iTelierRestoreHost"
 codesign --force --sign - "$staged_bundle/Contents/Helpers/iTelierRestoreHost"
@@ -95,9 +96,9 @@ cat > "$staged_bundle/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>iTelier</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>46</string>
+  <key>CFBundleVersion</key><string>47</string>
   <key>CFBundleDevelopmentRegion</key><string>fr</string>
-  <key>CFBundleLocalizations</key><array><string>fr</string><string>en</string></array>
+  <key>CFBundleLocalizations</key><array><string>fr</string><string>en</string><string>zh-Hans</string><string>hi</string><string>es</string><string>ar</string><string>bn</string><string>pt-BR</string><string>ru</string><string>id</string></array>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>

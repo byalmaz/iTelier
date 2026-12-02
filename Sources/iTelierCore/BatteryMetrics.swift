@@ -27,6 +27,8 @@ public struct BatteryMetrics: Sendable {
     public var designCapacity: Double? { number(["DesignCapacity"], range: 1...100_000) }
     public var fullCapacity: Double? { number(["NominalChargeCapacity", "AppleRawMaxCapacity"], range: 1...100_000) }
     public var cycles: Int? { number(["CycleCount", "BatteryCycleCount"], range: 0...100_000).map(Int.init) }
+    /// Battery packs reported by AppleSmartBattery: 2 on the iPhone Duo. Capacities stay totals.
+    public var packCount: Int? { number(["BatteryPackCount"], range: 1...8).map(Int.init) }
     public var voltage: Double? { number(["Voltage"], range: 1...30_000) }
     public var amperage: Double? { number(["InstantAmperage", "Amperage"], range: -30_000...30_000) }
     // Same source for both operands: do not combine readings from different services/times.

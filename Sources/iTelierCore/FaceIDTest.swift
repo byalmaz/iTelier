@@ -19,13 +19,30 @@ public struct FaceIDTest: Sendable {
     public enum Phase: Sendable { case ready, testing, completed }
 
     public let device: DeviceSnapshot
+    public let sensor: BiometricSensor
     public let components: [FaceIDComponentReading]
     public private(set) var phase: Phase = .ready
     public private(set) var result: FaceIDTestResult?
 
+    /// iPhone à Touch ID : SE, iPhone Duo et modèles antérieurs à l’iPhone X. Les autres iPhone utilisent Face ID.
+    static let touchIDiPhones: Set<String> = [
+        "iPhone6,1", "iPhone6,2", "iPhone7,1", "iPhone7,2", "iPhone8,1", "iPhone8,2", "iPhone8,4",
+        "iPhone9,1", "iPhone9,2", "iPhone9,3", "iPhone9,4", "iPhone10,1", "iPhone10,2", "iPhone10,4", "iPhone10,5",
+        "iPhone12,8", "iPhone14,6", "iPhone19,4"
+    ]
+
+    /// Capteur lu par le Check (pilote AppleMesa) ; à défaut, déduit des iPhone à Touch ID connus.
+    public static func sensor(for device: DeviceSnapshot, report: DiagnosticReport?) -> BiometricSensor {
+        if let report, report.device.id == device.id,
+           report.items.contains(where: { $0.id == "biometric-sensor" && $0.actual == "Touch ID" }) { return .touchID }
+        return touchIDiPhones.contains(device.productType) ? .touchID : .faceID
+    }
+
     public init(report: DiagnosticReport) {
         device = report.device
-        components = [
+        sensor = Self.sensor(for: report.device, report: report)
+        // Touch ID n’expose aucun identifiant de composant par ces protocoles.
+        components = sensor == .touchID ? [] : [
             ("ir-camera-serial", "Caméra infrarouge"),
             ("projector-serial", "Projecteur de points"),
             ("proximity-sensor-serial", "Capteur de proximité")

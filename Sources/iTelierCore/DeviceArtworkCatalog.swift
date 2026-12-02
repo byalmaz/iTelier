@@ -36,10 +36,17 @@ public struct DeviceArtworkCatalog: Sendable {
            color.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) }) {
             let matching = candidates.filter { $0.identifier.lowercased().hasSuffix("-" + color.lowercased()) }
             if matching.count == 1, let exact = matching.first {
-                return Match(typeIdentifier: exact.identifier, modelName: exact.name, matchesFinish: true)
+                return Match(typeIdentifier: exact.identifier, modelName: name(exact.name, device), matchesFinish: true)
             }
         }
         // A neutralized illustration may still show the correct hardware shape.
-        return Match(typeIdentifier: first.identifier, modelName: first.name, matchesFinish: false)
+        return Match(typeIdentifier: first.identifier, modelName: name(first.name, device), matchesFinish: false)
+    }
+
+    /// macOS still describes some recent models only by their family ("iPhone"). The marketing
+    /// name is used for those exact identifiers; a proper system name is always kept.
+    static let genericallyNamedModels = ["iPhone19,4": "iPhone Duo"]
+    private func name(_ systemName: String, _ device: DeviceSnapshot) -> String {
+        ["iPhone", "iPad"].contains(systemName) ? Self.genericallyNamedModels[device.productType] ?? systemName : systemName
     }
 }

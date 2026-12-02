@@ -65,11 +65,12 @@ struct DeviceInformationView: View {
                     Text(L("Informations disponibles à la connexion")).font(.system(size: 11)).foregroundStyle(Palette.secondary)
                 }
                 Spacer()
-                Button(L("Actualiser")) { Task { await model.refreshDeviceInformation(target) } }
+                Button(L("Actualiser")) { Task { await model.refreshDeviceInformation(target, batteryDetails: true) } }
                     .buttonStyle(QuietButtonStyle()).disabled(model.busy || !connected || device.mode != .normal)
             }
         }.padding(26).frame(width: 940, height: 680).foregroundStyle(Palette.ink).background(Palette.canvas)
-            .task(id: target.id) { await model.refreshDeviceInformation(target) }
+            // Battery details (GasGauge, AppleSmartBattery) feed the health shown on the battery card.
+            .task(id: target.id) { await model.refreshDeviceInformation(target, batteryDetails: true) }
             .sheet(item: $resourceSheet) { resource in
                 switch resource {
                 case .battery: BatteryDetailView(target: target).environmentObject(model)
@@ -175,25 +176,42 @@ struct DeviceInformationView: View {
             }.contentShape(RoundedRectangle(cornerRadius: 20))
         }.buttonStyle(.plain).accessibilityLabel(L("Afficher les détails du stockage"))
     }
+    /// Appréciation fondée sur le seuil de 80 % d’Apple, pas sur une échelle inventée.
+    private var healthLabel: String {
+        switch information?.metrics.healthIsDegraded {
+        case false?: return L("Normale")
+        case true?: return L("Dégradée")
+        case nil: return model.isReadingDeviceInformation ? L("Lecture…") : L("Non exposée")
+        }
+    }
     private var battery: some View {
         Button { resourceSheet = .battery } label: {
             Surface(padding: 18) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Eyebrow(text: L("Batterie"))
                         Spacer()
                         Text(L("Détails")).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.accent)
                     }
-                    HStack(spacing: 14) {
-                        Text(information?.batteryPercent.map { "\($0) %" } ?? "—")
-                            .font(.system(size: 27, weight: .light)).monospacedDigit()
-                        Spacer(minLength: 0)
-                        BatteryGauge(percent: information?.batteryPercent, charging: information?.isCharging == true)
-                            .frame(width: 65, height: 28)
-                    }.frame(height: 36)
+                    // Health first, as the battery life on other tools; the charge level stays below.
+                    HStack(spacing: 12) {
+                        BatteryHealthRing(percent: information?.metrics.healthPercent).frame(width: 62, height: 62)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L("Capacité maximale")).font(.system(size: 10)).foregroundStyle(Palette.secondary)
+                            Text(healthLabel).font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(information?.metrics.healthIsDegraded == true ? Palette.amber
+                                                 : information?.metrics.healthIsDegraded == false ? Palette.mint : Palette.secondary)
+                            if let cycles = information?.metrics.cycles {
+                                Text(L("\(cycles) cycles")).font(.system(size: 11)).foregroundStyle(Palette.secondary)
+                            }
+                            HStack(spacing: 5) {
+                                BatteryGauge(percent: information?.batteryPercent, charging: information?.isCharging == true)
+                                    .frame(width: 28, height: 13)
+                                Text(information?.batteryPercent.map { "\($0) %" } ?? "—").font(.system(size: 11)).monospacedDigit()
+                            }
+                        }
+                    }
                     Spacer(minLength: 0)
-                    Text(information?.isCharging == true ? L("Batterie en charge") : information?.isCharging == false ? L("Niveau de charge") : L("Non exposé"))
-                        .font(.system(size: 11)).foregroundStyle(Palette.secondary)
                 }.frame(maxWidth: .infinity, minHeight: 120, maxHeight: 120, alignment: .topLeading)
             }.contentShape(RoundedRectangle(cornerRadius: 20))
         }.buttonStyle(.plain).accessibilityLabel(L("Afficher les détails de la batterie"))

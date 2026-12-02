@@ -112,19 +112,16 @@ enum DiagnosticBuilder {
             ("battery", ["BatterySerialNumber"]), ("gestalt", ["MobileGestalt.BatterySerialNumber"])
         ])
 
-        let nominal = lookup(["NominalChargeCapacity", "AppleRawMaxCapacity", "FullChargeCapacity"], sources: [gauge, registry]).flatMap(Double.init)
-        let design = lookup(["DesignCapacity"], sources: [gauge, registry]).flatMap(Double.init)
-        let officialPercent = lookup(["MaximumCapacityPercent"], sources: batterySources).flatMap(Double.init)
-        if let officialPercent, (1...100).contains(officialPercent) {
-            read("battery-health", L("Capacité maximale déclarée"), .battery, "\(Int(officialPercent)) %",
+        // Same computation as the Battery window. A key-by-key lookup across sources used to pair
+        // GasGauge's FullChargeCapacity (100, a percentage on recent iOS) with DesignCapacity in mAh.
+        let metrics = BatteryMetrics(domain: battery, gauge: gauge, registry: registry)
+        if metrics.declaredHealth != nil, let percent = metrics.healthPercent {
+            read("battery-health", L("Capacité maximale déclarée"), .battery, "\(percent) %",
                  detail: L("Pourcentage déclaré par l’interface de diagnostic. À comparer avec Réglages > Batterie sur l’appareil.") +
-                    (officialPercent < 80 ? L(" Sous le seuil indicatif de 80 %, faites examiner la batterie. Ce signal n’est pas une certification de son état.") : ""),
-                 status: officialPercent < 80 ? .attention : .read)
-        } else if let nominal, let design, nominal.isFinite, design.isFinite,
-                  nominal > 0, design > 0, nominal / design <= 1.5 {
-            let percent = nominal / design * 100
-            read("battery-health", L("Capacité maximale estimée"), .battery,
-                 "\(Int(percent.rounded(.down))) %",
+                    (percent < 80 ? L(" Sous le seuil indicatif de 80 %, faites examiner la batterie. Ce signal n’est pas une certification de son état.") : ""),
+                 status: percent < 80 ? .attention : .read)
+        } else if let percent = metrics.healthPercent {
+            read("battery-health", L("Capacité maximale estimée"), .battery, "\(percent) %",
                  detail: L("Estimation à partir de NominalChargeCapacity / DesignCapacity. Ce calcul ne remplace pas l’état de santé affiché par iOS.") +
                     (percent < 80 ? L(" Sous le seuil indicatif de 80 %, comparez la valeur sur l’appareil et faites examiner la batterie.") : ""),
                  status: percent < 80 ? .attention : .read)

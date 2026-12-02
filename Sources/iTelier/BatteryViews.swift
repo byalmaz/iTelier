@@ -67,6 +67,28 @@ struct BatteryGauge: View {
     }
 }
 
+/// Anneau de santé : part de la capacité d’origine encore disponible, en ambre sous le seuil de 80 %.
+struct BatteryHealthRing: View {
+    let percent: Int?
+    var lineWidth: CGFloat = 7
+    private var color: Color { (percent ?? 100) < 80 ? Palette.amber : BatteryGauge.green }
+    var body: some View {
+        ZStack {
+            Circle().stroke(Palette.line, lineWidth: lineWidth)
+            if let percent {
+                Circle().trim(from: 0, to: CGFloat(min(100, max(0, percent))) / 100)
+                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            Text(percent.map { "\($0) %" } ?? "—")
+                .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
+                .minimumScaleFactor(0.7).lineLimit(1).padding(.horizontal, lineWidth)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(percent.map { L("Capacité maximale \($0) %") } ?? L("Capacité maximale non exposée"))
+    }
+}
+
 /// Valeurs formatées de la fenêtre Batterie et de son export. Une lecture absente reste absente.
 struct BatteryFigures {
     let information: DeviceInformation?
@@ -75,11 +97,13 @@ struct BatteryFigures {
     func measure(_ value: Double?, _ unit: String, digits: Int = 0) -> String? {
         value.map { $0.formatted(.number.locale(AppLocalization.locale).precision(.fractionLength(digits))) + " " + unit }
     }
+    /// Pourcentage de capacité arrondi à l’entier inférieur, comme dans le Check et la fiche appareil.
+    func percent(_ value: Double?) -> String? { value.map { "\(Int($0.rounded(.down))) %" } }
     var percentText: String { information?.batteryPercent.map { "\($0) %" } ?? "—" }
-    var health: Double? { metrics.declaredHealth ?? metrics.estimatedHealth }
+    var health: Double? { metrics.healthPercent.map(Double.init) }
     var healthTitle: String { metrics.declaredHealth != nil ? L("Capacité maximale déclarée") : L("Capacité maximale estimée") }
     // Apple recommande une intervention sous 80 % de la capacité d’origine.
-    var healthColor: Color { (health ?? 100) >= 80 ? Palette.mint : Palette.amber }
+    var healthColor: Color { metrics.healthIsDegraded == true ? Palette.amber : Palette.mint }
 
     var state: (title: String, symbol: String) {
         switch information?.powerState {
@@ -102,7 +126,7 @@ struct BatteryFigures {
     var cyclesSummary: String? { metrics.cycles.map { L("\($0) cycles de charge") } }
 
     var capacityRows: [(String, String?)] {
-        let ratio = measure(metrics.estimatedHealth, "%")
+        let ratio = percent(metrics.estimatedHealth)
         return [(L("Charge actuelle mesurée"), measure(metrics.currentCapacity, "mAh")),
                 (L("Capacité à pleine charge"), measure(metrics.fullCapacity, "mAh").map { full in ratio.map { "\(full) (\($0))" } ?? full }),
                 (L("Capacité de conception"), measure(metrics.designCapacity, "mAh")),
@@ -279,8 +303,8 @@ struct BatteryDetailView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let header = "iTelier · " + L("Batterie") + "\n" + (model.isDemo ? L("Appareil d’exemple") : target.productType) + "\n" + information.date.uiFormatted(date: .abbreviated, time: .standard)
         let rows = [(L("Niveau de charge"), information.batteryPercent.map { "\($0) %" }),
-                    (L("Capacité maximale déclarée"), figures.measure(figures.metrics.declaredHealth, "%")),
-                    (L("Capacité maximale estimée"), figures.measure(figures.metrics.estimatedHealth, "%"))]
+                    (L("Capacité maximale déclarée"), figures.percent(figures.metrics.declaredHealth)),
+                    (L("Capacité maximale estimée"), figures.percent(figures.metrics.estimatedHealth))]
             + figures.capacityRows + figures.powerRows
         let text = header + "\n\n" + rows.map { $0.0 + ": " + ($0.1 ?? L("Non exposé")) }.joined(separator: "\n")
             + "\n\n" + L("Les numéros de série ne sont pas inclus dans cet export.")

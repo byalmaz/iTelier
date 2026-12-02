@@ -11,7 +11,9 @@ public struct BatteryMetrics: Sendable {
     private var sources: [[String: String]] {
         [gauge.reduce(into: [:]) { if $1.key.hasPrefix("GasGauge.") { $0[String($1.key.dropFirst(9))] = $1.value } },
          registry.reduce(into: [:]) { if $1.key.hasPrefix("IORegistry.") { $0[String($1.key.dropFirst(11))] = $1.value } },
-         registry.reduce(into: [:]) { if $1.key.hasPrefix("IORegistry.BatteryData.") { $0[String($1.key.dropFirst(23))] = $1.value } }]
+         registry.reduce(into: [:]) { if $1.key.hasPrefix("IORegistry.BatteryData.") { $0[String($1.key.dropFirst(23))] = $1.value } },
+         // Unprefixed values, as passed by older callers of DiagnosticBuilder.report and their tests.
+         gauge, registry]
     }
     private func number(_ keys: [String], range: ClosedRange<Double>) -> Double? {
         for source in sources {
@@ -43,6 +45,8 @@ public struct BatteryMetrics: Sendable {
         }
         return nil
     }
+    /// Capacité nominale / capacité de conception, lues dans la même source. Le `FullChargeCapacity`
+    /// de GasGauge est exclu : certains iOS le renvoient en pourcentage (100), pas en mAh.
     public var estimatedHealth: Double? {
         for source in sources {
             guard let design = source["DesignCapacity"].flatMap(Double.init), design.isFinite, (1...100_000).contains(design),
@@ -52,6 +56,11 @@ public struct BatteryMetrics: Sendable {
         }
         return nil
     }
+    /// Capacité maximale affichée partout (fiche, fenêtre Batterie, Check, export) : valeur déclarée,
+    /// sinon estimée, arrondie à l’entier inférieur comme les outils courants.
+    public var healthPercent: Int? { (declaredHealth ?? estimatedHealth).map { Int($0.rounded(.down)) } }
+    /// Seuil de 80 % retenu par Apple pour recommander un remplacement.
+    public var healthIsDegraded: Bool? { healthPercent.map { $0 < 80 } }
     public var serial: String? {
         for key in ["IORegistry.Serial", "IORegistry.BatterySerialNumber", "IORegistry.SerialNumber", "IORegistry.BatteryData.Serial"] {
             if let value = DiagnosticReading.serial(registry[key]) { return value }

@@ -1,8 +1,69 @@
-# iTelier
+<p align="center">
+  <img src="assets/AppIcon.png" alt="iTelier app icon" width="96">
+</p>
 
-**The free, open-source alternative to 3uTools and iMazing on Mac.** iTelier is a native macOS app to inspect an iPhone or iPad, make local backups, browse firmware versions, download Apple-hosted IPSWs and restore them. It presents the data it can actually read, with explicit limits rather than an invented authenticity score.
+<h1 align="center">iTelier</h1>
 
-![iTelier on macOS: Verification in demo mode with sample data](assets/verification-demo.webp)
+<p align="center"><strong>A free, open-source alternative to 3uTools and iMazing for Mac.</strong></p>
+<p align="center">Inspect, back up and restore your iPhone or iPad in a native macOS app.<br>Readable device data. No account. No subscription.</p>
+
+<p align="center">
+  <a href="https://github.com/byalmaz/iTelier/releases/download/v0.2.0-beta.8/iTelier-macOS-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20DMG-1677FF?style=for-the-badge&logo=apple&logoColor=white" alt="Download iTelier for Apple Silicon"></a>
+  <a href="https://github.com/byalmaz/iTelier/releases"><img src="https://img.shields.io/github/v/release/byalmaz/iTelier?include_prereleases&style=for-the-badge&color=5D4AD0" alt="Latest release"></a>
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-14%2B-24292F?logo=apple&logoColor=white" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-555555" alt="Apple Silicon">
+  <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white" alt="Built with Swift and SwiftUI">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-28A745" alt="MIT license"></a>
+</p>
+<p align="center"><a href="#highlights">Highlights</a> &nbsp;·&nbsp; <a href="#a-look-around">Screenshots</a> &nbsp;·&nbsp; <a href="#télécharger">Download</a> &nbsp;·&nbsp; <a href="#à-propos">Français</a></p>
+
+<p align="center">
+  <img src="assets/verification-demo.webp" alt="iTelier Verification screen on macOS, with sample data in demo mode" width="100%">
+  <br><sub>Verification in demo mode · sample device data</sub>
+</p>
+
+---
+
+## Highlights
+
+- **Device verification** — inspect available hardware and system readings, compare a saved reference and export a report. No invented authenticity score.
+- **Battery health** — review estimated capacity, charge cycles and power metrics when exposed by the device.
+- **Firmware & restore** — browse iOS and iPadOS versions, download Apple-hosted IPSWs and prepare a restore with explicit confirmation.
+- **Local backups** — create and manage backups on your Mac, with optional encryption.
+- **Built for macOS** — native SwiftUI, light and dark appearances, ten interface languages and a demo mode. No account required.
+
+## A look around
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="assets/readme/battery.webp"><img src="assets/readme/battery.webp" alt="Battery health and charging details" width="100%"></a><br>
+      <strong>Battery</strong> — estimated maximum capacity, cycle count and charging information.
+    </td>
+    <td width="50%" valign="top">
+      <a href="assets/readme/restore.webp"><img src="assets/readme/restore.webp" alt="Restore workflow with an IPSW selector" width="100%"></a><br>
+      <strong>Restore</strong> — select an IPSW from the catalog or your Mac and review the restore options.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="assets/readme/backups.webp"><img src="assets/readme/backups.webp" alt="Local backup management in light mode" width="100%"></a><br>
+      <strong>Backups</strong> — keep dated local copies, import Finder backups and manage encryption.
+    </td>
+    <td width="50%" valign="top">
+      <a href="assets/readme/personalization.webp"><img src="assets/readme/personalization.webp" alt="Appearance and language preferences" width="80%"></a><br>
+      <strong>Personalisation</strong> — light, dark or system appearance; ten languages.
+    </td>
+  </tr>
+</table>
+
+<sub>All screenshots use demonstration data, not a real device or a completed restoration.</sub>
+
+---
+
+## À propos
 
 **L’alternative libre et gratuite à 3uTools et iMazing sur Mac.** iTelier est une première version d’application macOS en SwiftUI. Elle propose un **Check** de l’appareil, des **sauvegardes locales** et une **restauration IPSW**, depuis un fichier local ou une version téléchargée avec son catalogue. Son interface associe un fond indigo continu, des cartes translucides, des halos cyan, des icônes vectorielles en verre irisé et des boutons jaunes. Le projet utilise sa propre identité visuelle et ne reprend aucun logo ni asset d’un autre logiciel.
 

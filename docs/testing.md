@@ -1,5 +1,11 @@
 # Tests du cœur
 
+## Build 49 — rapport PDF, sauvegardes, reprise des téléchargements, nouvelles versions
+
+Validation locale du 25 décembre 2026 : **210 tests du cœur réussis**, dont 18 nouveaux. Les PDF sont relus avec PDFKit (masquage, pagination, dix langues) ; les sauvegardes sont fictives, avec un vrai index SQLite ; les réponses HTTP sont simulées.
+
+La reprise a aussi été essayée hors tests avec un fichier aléatoire de 200 Mo et un serveur HTTP local : processus tué par `SIGKILL` à 60 Mo puis relancé, trois coupures successives, pause de quatre secondes. L’empreinte finale était identique dans les trois cas. **Aucun IPSW réel ni appareil n’a été utilisé.** Le contrôle d’une vraie sauvegarde iOS reste à valider.
+
 ## Build 48 — corrections de l’audit et signalement GitHub
 
 Un audit complet (restauration, sauvegarde, vérification, firmware, interface) a confirmé 28 défauts distincts, tous corrigés. Les principaux :

@@ -4,16 +4,10 @@ import XCTest
 
 /// Espace disque, dossiers de travail abandonnés et anciens IPSW sans manifeste.
 final class FirmwareStagingTests: XCTestCase {
-    func testBothVolumesNeedEnoughSpaceAndUnknownCapacityDoesNotBlock() throws {
-        try FirmwareDownloader.requireSpace(10, destination: nil, temporary: nil)
-        try FirmwareDownloader.requireSpace(10, destination: 10, temporary: 10)
-        func failure(_ destination: Int64?, _ temporary: Int64?) -> FirmwareTransferError? {
-            do { try FirmwareDownloader.requireSpace(10, destination: destination, temporary: temporary); return nil }
-            catch { return error as? FirmwareTransferError }
-        }
-        guard case .insufficientSpace? = failure(9, 100) else { return XCTFail("Le dossier choisi est trop petit.") }
-        guard case .insufficientSystemSpace? = failure(100, 9) else { return XCTFail("Le disque interne est trop petit.") }
-        XCTAssertNil(failure(100, nil))
+    func testDestinationNeedsEnoughSpaceAndUnknownCapacityDoesNotBlock() throws {
+        try FirmwareDownloader.requireSpace(10, available: nil)
+        try FirmwareDownloader.requireSpace(10, available: 10)
+        XCTAssertThrowsError(try FirmwareDownloader.requireSpace(10, available: 9))
     }
 
     func testOnlyAbandonedStagingFoldersAreRemoved() throws {
@@ -33,8 +27,18 @@ final class FirmwareStagingTests: XCTestCase {
                     root.appendingPathComponent("a.ipsw"), root.appendingPathComponent(".itelier-download-" + UUID().uuidString)]
         try Data("abc".utf8).write(to: kept[4])
         try manager.createSymbolicLink(at: kept[5], withDestinationURL: kept[3])
-        FirmwareDownloader.removeOrphans(in: root)
+        // Un téléchargement récent reste reprenable ; un ancien, oublié, est effacé.
+        let recent = try folder(".itelier-partial-" + String(repeating: "a", count: 32), lock: true)
+        let old = try folder(".itelier-partial-" + String(repeating: "b", count: 32), lock: true)
+        for url in [recent, old] { try Data("abc".utf8).write(to: url.appendingPathComponent("firmware.ipsw")) }
+        try manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -8 * 86_400)], ofItemAtPath: old.appendingPathComponent("firmware.ipsw").path)
+        XCTAssertEqual(FirmwareDownloader.interruptedSize(in: root), 6)
+        PartialDownload.removeIdle(in: root, all: false)
         XCTAssertFalse(manager.fileExists(atPath: orphan.path))
+        XCTAssertFalse(manager.fileExists(atPath: old.path))
+        XCTAssertTrue(manager.fileExists(atPath: recent.path))
+        FirmwareDownloader.removeInterrupted(in: root)
+        XCTAssertFalse(manager.fileExists(atPath: recent.path))
         for url in kept { XCTAssertTrue(manager.fileExists(atPath: url.path), url.lastPathComponent) }
         withExtendedLifetime(held) {}
     }

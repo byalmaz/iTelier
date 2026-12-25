@@ -11,15 +11,19 @@ public struct FirmwareDownloadProgress: Sendable {
     public init(bytesWritten: Int64, totalBytes: Int64?) { self.bytesWritten = bytesWritten; self.totalBytes = totalBytes }
 }
 
-/// Controls one transfer in this session. Suspension retains URLSession's partial file.
-/// It is deliberately separate from cancellation, which discards the partial download.
+/// Controls one transfer in this session. Pausing suspends it; cancelling discards what was received,
+/// unless `keepPartial()` was called first (the app is quitting).
 public final class FirmwareDownloadControl: @unchecked Sendable {
     private let lock = NSLock()
-    private var task: URLSessionDownloadTask?
+    private var task: URLSessionTask?
     private var paused = false
     private var finished = false
+    private var keeps = false
 
     public init() {}
+
+    public func keepPartial() { lock.lock(); keeps = true; lock.unlock() }
+    var keepsPartial: Bool { lock.lock(); defer { lock.unlock() }; return keeps }
 
     @discardableResult public func setPaused(_ value: Bool) -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -32,12 +36,15 @@ public final class FirmwareDownloadControl: @unchecked Sendable {
         return true
     }
 
-    func start(_ task: URLSessionDownloadTask) {
+    func start(_ task: URLSessionTask) {
         lock.lock(); defer { lock.unlock() }
         guard !finished else { task.cancel(); return }
         self.task = task
         if !paused { task.resume() }
     }
+
+    /// Entre deux tentatives, la pause reste possible et s’applique à la suivante.
+    func detach() { lock.lock(); task = nil; lock.unlock() }
 
     func finish() {
         lock.lock(); defer { lock.unlock() }
@@ -49,8 +56,12 @@ public final class FirmwareDownloadControl: @unchecked Sendable {
 
 public struct FirmwareDownloader: Sendable {
     private let configurationFactory: @Sendable () -> URLSessionConfiguration
-    public init() { configurationFactory = { .ephemeral } }
-    init(configurationFactory: @escaping @Sendable () -> URLSessionConfiguration) { self.configurationFactory = configurationFactory }
+    /// Attentes avant une nouvelle tentative, tant que la connexion ne redonne rien.
+    private let retryDelays: [Double]
+    public init() { configurationFactory = { .ephemeral }; retryDelays = [2, 5, 10, 20, 30] }
+    init(retryDelays: [Double] = [], configurationFactory: @escaping @Sendable () -> URLSessionConfiguration) {
+        self.configurationFactory = configurationFactory; self.retryDelays = retryDelays
+    }
     public static func isAllowedDownloadURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
               url.user == nil, url.password == nil, url.fragment == nil,
@@ -60,6 +71,7 @@ public struct FirmwareDownloader: Sendable {
     }
     public func download(_ firmware: FirmwareRelease, to directory: URL,
                          control: FirmwareDownloadControl = FirmwareDownloadControl(),
+                         onReconnecting: @escaping @Sendable (Bool) -> Void = { _ in },
                          onTransferCompleted: @escaping @Sendable () -> Void = {},
                          onProgress: @escaping @Sendable (FirmwareDownloadProgress) -> Void) async throws -> URL {
         defer { control.finish() }
@@ -76,31 +88,24 @@ public struct FirmwareDownloader: Sendable {
         guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw FirmwareTransferError.invalidDestination
         }
-        // URLSession reçoit d’abord le fichier dans le dossier temporaire du disque interne.
-        let destination = Self.volume(directory), temporary = Self.volume(FileManager.default.temporaryDirectory)
-        let sameVolume = destination.identifier.flatMap { id in temporary.identifier.map { id.isEqual($0) } } ?? true
-        try Self.requireSpace(firmware.fileSize, destination: destination.capacity, temporary: sameVolume ? nil : temporary.capacity)
-        Self.removeOrphans(in: directory)
-        // A unique hidden staging directory on the destination volume allows an atomic final rename.
-        let staging = directory.appendingPathComponent(".itelier-download-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
-                                                 attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: staging) }
-        // Tenu pendant tout le transfert. Un volume sans verrous reste utilisable, sans purge automatique.
-        let stagingLock = try? HostLock(root: staging, acquire: true)
-        defer { withExtendedLifetime(stagingLock) {} }
-        let stageURL = staging.appendingPathComponent("firmware.ipsw")
-        let delegate = FirmwareDownloadDelegate(stageURL: stageURL, expectedSize: firmware.fileSize, control: control, onProgress: onProgress)
-        let configuration = configurationFactory()
-        configuration.httpShouldSetCookies = false; configuration.urlCache = nil
-        configuration.timeoutIntervalForRequest = 60
-        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: firmware.url); request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        try await withTaskCancellationHandler(operation: {
-            try Task.checkCancellation()
-            try await delegate.start(session: session, request: request)
-        }, onCancel: { delegate.cancel() })
+        let partial = try PartialDownload(url: firmware.url, size: firmware.fileSize, in: directory)
+        // Après l’ouverture : son verrou protège de la purge le téléchargement que l’on reprend, même ancien.
+        PartialDownload.removeIdle(in: directory, all: false)
+        var keep = false
+        defer { partial.close(keep: keep) }
+        // Un disque plein n’efface pas ce qui était déjà reçu, le temps de libérer de la place.
+        keep = true
+        try Self.requireSpace(firmware.fileSize - partial.received, available: Self.capacity(directory))
+        keep = false
+        let stageURL = partial.file
+        do {
+            try await transfer(firmware, partial: partial, control: control, onReconnecting: onReconnecting, onProgress: onProgress)
+        } catch {
+            keep = Task.isCancelled || error is CancellationError ? control.keepsPartial : Self.isResumable(error)
+            throw error
+        }
+        // Fermer l’app pendant la vérification ne fait pas perdre un fichier entièrement reçu.
+        defer { if Task.isCancelled { keep = control.keepsPartial } }
         control.finish()
         try Task.checkCancellation()
         onTransferCompleted()
@@ -122,33 +127,88 @@ public struct FirmwareDownloader: Sendable {
         try Task.checkCancellation()
         return try Self.commit(stageURL: stageURL, directory: directory, suggestedName: firmware.url.lastPathComponent)
     }
-    private static func volume(_ url: URL) -> (identifier: NSObjectProtocol?, capacity: Int64?) {
-        let values = try? url.resourceValues(forKeys: [.volumeIdentifierKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-        // Some mounted filesystems report important-usage capacity as zero despite available space.
-        let capacity = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
-            ?? values?.volumeAvailableCapacity.map(Int64.init)
-        return (values?.volumeIdentifier, capacity)
-    }
-
-    /// Une capacité inconnue ne bloque pas. `temporary` est nil quand les deux dossiers partagent un volume.
-    static func requireSpace(_ size: Int64, destination: Int64?, temporary: Int64?) throws {
-        if let destination, destination >= 0, destination < size { throw FirmwareTransferError.insufficientSpace }
-        if let temporary, temporary >= 0, temporary < size { throw FirmwareTransferError.insufficientSystemSpace }
-    }
-
-    /// Supprime les dossiers de travail laissés par une fermeture forcée. Seuls nos vrais dossiers dont
-    /// le verrou existe et est libre sont concernés ; jamais un lien ni un fichier IPSW terminé.
-    static func removeOrphans(in directory: URL) {
-        let manager = FileManager.default, prefix = ".itelier-download-"
-        for name in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] {
-            guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { continue }
-            let folder = directory.appendingPathComponent(name, isDirectory: true)
-            let lockFile = folder.appendingPathComponent("engine.lock")
-            guard (try? manager.attributesOfItem(atPath: folder.path))?[.type] as? FileAttributeType == .typeDirectory,
-                  (try? manager.attributesOfItem(atPath: lockFile.path))?[.type] as? FileAttributeType == .typeRegular,
-                  let lock = try? HostLock(root: folder, acquire: true) else { continue }
-            withExtendedLifetime(lock) { try? manager.removeItem(at: folder) }
+    /// Plusieurs connexions au besoin : chacune continue le même fichier là où la précédente s’est arrêtée.
+    private func transfer(_ firmware: FirmwareRelease, partial: PartialDownload, control: FirmwareDownloadControl,
+                          onReconnecting: @escaping @Sendable (Bool) -> Void,
+                          onProgress: @escaping @Sendable (FirmwareDownloadProgress) -> Void) async throws {
+        var failures = 0, restarted = false, fullRestarts = 0
+        while true {
+            let offset = partial.received
+            if offset > 0 { onProgress(FirmwareDownloadProgress(bytesWritten: offset, totalBytes: firmware.fileSize)) }
+            if offset == firmware.fileSize { return }
+            let delegate = FirmwareDownloadDelegate(partial: partial, offset: offset, expectedSize: firmware.fileSize, onProgress: { progress in
+                onReconnecting(false)
+                onProgress(progress)
+            })
+            let configuration = configurationFactory()
+            configuration.httpShouldSetCookies = false; configuration.urlCache = nil
+            configuration.timeoutIntervalForRequest = 60
+            let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            var request = URLRequest(url: firmware.url); request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            if offset > 0 {
+                request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
+                request.setValue(partial.origin?.etag ?? partial.origin?.lastModified, forHTTPHeaderField: "If-Range")
+            }
+            do {
+                try await withTaskCancellationHandler(operation: {
+                    try Task.checkCancellation()
+                    try await delegate.start(session: session, request: request, control: control)
+                }, onCancel: { delegate.cancel() })
+                return
+            } catch {
+                control.detach()
+                try Task.checkCancellation()
+                // Le fichier distant a changé, ou la suite est refusée : une seule reprise depuis le début.
+                if offset > 0, !restarted, error is StalePartial || Self.isRangeRefusal(error) {
+                    restarted = true
+                    try partial.reset(); continue
+                }
+                guard Self.isTransient(error) else { throw error }
+                // Un serveur qui renvoie tout depuis le début à chaque coupure ne finirait jamais.
+                let received = partial.received
+                if received < offset { fullRestarts += 1 }
+                guard fullRestarts <= 3 else { throw error }
+                // Au moins 1 Mio reçu pendant cet essai : la connexion fonctionne, le compteur repart.
+                if received - (received < offset ? 0 : offset) >= 1_048_576 { failures = 0 }
+                guard failures < retryDelays.count else { throw error }
+                onReconnecting(true)
+                try await Task.sleep(nanoseconds: UInt64(retryDelays[failures] * 1_000_000_000))
+                failures += 1
+            }
         }
+    }
+
+    private static func isRangeRefusal(_ error: Error) -> Bool {
+        if case FirmwareTransferError.httpStatus(416) = error { return true }
+        return false
+    }
+    /// Coupures passagères, pour lesquelles réessayer sans intervention a un sens.
+    static func isTransient(_ error: Error) -> Bool {
+        if case FirmwareTransferError.httpStatus(let status) = error { return [408, 429, 500, 502, 503, 504].contains(status) }
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.networkConnectionLost, .timedOut, .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+                .resourceUnavailable, .badServerResponse, .cannotParseResponse].contains(code)
+    }
+    /// Une réponse incorrecte invalide ce qui a été reçu ; une coupure ou un disque plein, non.
+    static func isResumable(_ error: Error) -> Bool {
+        if error is StalePartial { return false }
+        if let error = error as? FirmwareTransferError {
+            if case .httpStatus = error { return true }
+            return false
+        }
+        return true
+    }
+    private static func capacity(_ url: URL) -> Int64? {
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // Some mounted filesystems report important-usage capacity as zero despite available space.
+        return values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
+            ?? values?.volumeAvailableCapacity.map(Int64.init)
+    }
+
+    /// Une capacité inconnue ne bloque pas. Le reste à recevoir est écrit directement dans le dossier choisi.
+    static func requireSpace(_ size: Int64, available: Int64?) throws {
+        if let available, available >= 0, available < size { throw FirmwareTransferError.insufficientSpace }
     }
 
     static func validateSize(at url: URL, expected: Int64) throws {
@@ -174,27 +234,33 @@ public struct FirmwareDownloader: Sendable {
     }
 }
 
+/// La réponse ne continue pas le fichier déjà reçu.
+struct StalePartial: Error {}
+
 /// Delegate callbacks are serialized by URLSession. The lock protects cancellation and the continuation.
-final class FirmwareDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+final class FirmwareDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private let stageURL: URL
+    private let partial: PartialDownload
+    private let offset: Int64
     private let expectedSize: Int64
-    private let control: FirmwareDownloadControl
     private let onProgress: @Sendable (FirmwareDownloadProgress) -> Void
-    private var task: URLSessionDownloadTask?
+    private var task: URLSessionDataTask?
     private var continuation: CheckedContinuation<Void, Error>?
     private var failure: Error?
-    private var staged = false
+    // Utilisés uniquement dans les rappels, donc un à la fois.
+    private var handle: FileHandle?
+    private var received: Int64 = 0
+    private var lastProgress = Date.distantPast
 
-    init(stageURL: URL, expectedSize: Int64, control: FirmwareDownloadControl, onProgress: @escaping @Sendable (FirmwareDownloadProgress) -> Void) {
-        self.stageURL = stageURL; self.expectedSize = expectedSize; self.control = control; self.onProgress = onProgress
+    init(partial: PartialDownload, offset: Int64, expectedSize: Int64, onProgress: @escaping @Sendable (FirmwareDownloadProgress) -> Void) {
+        self.partial = partial; self.offset = offset; self.expectedSize = expectedSize; self.onProgress = onProgress
     }
-    func start(session: URLSession, request: URLRequest) async throws {
+    func start(session: URLSession, request: URLRequest, control: FirmwareDownloadControl) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             lock.lock()
             if let failure { lock.unlock(); continuation.resume(throwing: failure); return }
             self.continuation = continuation
-            let transfer = session.downloadTask(with: request); task = transfer
+            let transfer = session.dataTask(with: request); task = transfer
             lock.unlock()
             control.start(transfer)
         }
@@ -204,6 +270,8 @@ final class FirmwareDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unc
         lock.lock(); if failure == nil { failure = error }; let current = task; lock.unlock()
         current?.cancel()
     }
+    private var stopped: Bool { lock.lock(); defer { lock.unlock() }; return failure != nil }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         guard let url = request.url, FirmwareDownloader.isAllowedDownloadURL(url) else {
@@ -211,28 +279,52 @@ final class FirmwareDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unc
         }
         completionHandler(request)
     }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        if totalBytesWritten > expectedSize { stop(FirmwareTransferError.incompleteDownload); return }
-        let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedSize
-        onProgress(FirmwareDownloadProgress(bytesWritten: totalBytesWritten, totalBytes: total))
-    }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         do {
-            guard let response = downloadTask.response as? HTTPURLResponse,
+            guard !stopped else { completionHandler(.cancel); return }
+            guard let response = response as? HTTPURLResponse,
                   let url = response.url, FirmwareDownloader.isAllowedDownloadURL(url) else { throw FirmwareTransferError.untrustedURL }
-            guard response.statusCode == 200 else { throw FirmwareTransferError.httpStatus(response.statusCode) }
-            try FirmwareDownloader.validateSize(at: location, expected: expectedSize)
-            lock.lock(); let cancelled = failure != nil; lock.unlock()
-            guard !cancelled else { return }
-            // Foundation removes location as soon as this callback returns: retain it in staging now.
-            try FileManager.default.moveItem(at: location, to: stageURL)
-            lock.lock(); staged = true; lock.unlock()
-        } catch { stop(error) }
+            let start = try Self.startingOffset(response, offset: offset, size: expectedSize, origin: partial.origin)
+            try? handle?.close(); handle = nil
+            if start == 0 {
+                try partial.reset()
+                try partial.record(etag: response.value(forHTTPHeaderField: "ETag"), lastModified: response.value(forHTTPHeaderField: "Last-Modified"))
+            }
+            handle = try partial.open(at: start)
+            received = start
+            completionHandler(.allow)
+        } catch { stop(error); completionHandler(.cancel) }
+    }
+    /// 200 : fichier complet depuis le début. 206 : uniquement la suite exacte du même fichier. Les serveurs
+    /// d’Apple ignorent If-Range : l’identité du fichier est donc comparée ici, sans leur faire confiance.
+    static func startingOffset(_ response: HTTPURLResponse, offset: Int64, size: Int64, origin: PartialDownload.Origin?) throws -> Int64 {
+        func header(_ name: String) -> String? { response.value(forHTTPHeaderField: name) }
+        if response.statusCode == 200 {
+            if let length = header("Content-Length").flatMap({ Int64($0) }), length != size { throw FirmwareTransferError.incompleteDownload }
+            return 0
+        }
+        guard response.statusCode == 206, offset > 0 else { throw FirmwareTransferError.httpStatus(response.statusCode) }
+        let same = origin?.etag.map { $0 == header("ETag") } ?? origin?.lastModified.map { $0 == header("Last-Modified") } ?? false
+        guard same, header("Content-Range") == "bytes \(offset)-\(size - 1)/\(size)" else { throw StalePartial() }
+        return offset
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !stopped, let handle else { return }
+        guard received + Int64(data.count) <= expectedSize else { stop(FirmwareTransferError.incompleteDownload); return }
+        do { try handle.write(contentsOf: data) } catch { stop(error); return }
+        received += Int64(data.count)
+        let now = Date()
+        guard received == expectedSize || now.timeIntervalSince(lastProgress) >= 0.1 else { return }
+        lastProgress = now
+        onProgress(FirmwareDownloadProgress(bytesWritten: received, totalBytes: expectedSize))
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        var closing: Error?
+        do { try handle?.close() } catch { closing = error }
+        handle = nil
         lock.lock()
-        let resultError = failure ?? error ?? (staged ? nil : FirmwareTransferError.incompleteDownload)
+        let resultError = failure ?? error ?? closing ?? (received == expectedSize ? nil : FirmwareTransferError.incompleteDownload)
         let continuation = self.continuation; self.continuation = nil
         lock.unlock()
         if let resultError { continuation?.resume(throwing: resultError) }

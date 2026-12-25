@@ -59,6 +59,9 @@ struct SettingsView: View {
     @ViewState private var showVisionGuide = false
     @ViewState private var isRefreshingSettings = false
     @ViewState private var refreshMessage: String?
+    @ViewState private var updateMessage: String?
+    @ViewState private var isCheckingUpdate = false
+    @ViewState private var interruptedSize: Int64 = 0
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 20) {
@@ -124,6 +127,17 @@ struct SettingsView: View {
                 }
                 Text(L("Créé automatiquement au premier téléchargement. Aucun choix de dossier à chaque fois."))
                     .font(.system(size: 11)).foregroundStyle(Palette.secondary)
+                if interruptedSize > 0 {
+                    HStack {
+                        Text(L("Téléchargements interrompus : \(localizedByteCount(interruptedSize)). Relancez la même version pour continuer."))
+                            .font(.system(size: 11)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(L("Supprimer")) {
+                            FirmwareDownloader.removeInterrupted(in: downloadDirectory)
+                            interruptedSize = FirmwareDownloader.interruptedSize(in: downloadDirectory)
+                        }.buttonStyle(QuietButtonStyle()).disabled(model.isDownloadingFirmware)
+                    }
+                }
             }
             Rectangle().fill(Palette.line).frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
@@ -140,6 +154,27 @@ struct SettingsView: View {
                     : L("Effacement complet proposé. Toutes les données seront supprimées si vous confirmez la restauration."))
                     .font(.system(size: 11)).foregroundStyle(model.defaultRestoreMode == .preserveData ? Palette.secondary : Palette.amber)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            Rectangle().fill(Palette.line).frame(height: 1)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L("Nouvelles versions d’iTelier")).font(.system(size: 14, weight: .medium))
+                HStack {
+                    Toggle(L("Me prévenir quand une version est publiée"), isOn: $model.checksForUpdates)
+                        .toggleStyle(.checkbox).font(.system(size: 12))
+                    Spacer()
+                    Button(L("Vérifier maintenant")) {
+                        isCheckingUpdate = true
+                        Task { updateMessage = await model.checkForUpdate(); isCheckingUpdate = false }
+                    }.buttonStyle(QuietButtonStyle()).disabled(isCheckingUpdate)
+                }
+                if let updateMessage {
+                    HStack(spacing: 14) {
+                        Text(updateMessage)
+                        if let update = model.availableUpdate { Link(L("Voir la version"), destination: update.page) }
+                    }.font(.system(size: 12))
+                }
+                Text(L("iTelier consulte la page publique du projet sur GitHub, une fois par jour. Aucune information sur vous ou vos appareils n’est envoyée, et rien n’est installé automatiquement."))
+                    .font(.system(size: 11)).foregroundStyle(Palette.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             }
             Rectangle().fill(Palette.line).frame(height: 1)
             Toggle(L("Afficher les numéros de série dans les rapports et leurs exports"), isOn: $model.revealIdentifiers)
@@ -174,9 +209,13 @@ struct SettingsView: View {
             }
         }.padding(30).frame(maxWidth: .infinity, alignment: .leading)
         }.sheet(isPresented: $showVisionGuide) { VisionProGuideView() }
+        .onAppear { interruptedSize = FirmwareDownloader.interruptedSize(in: downloadDirectory) }
+        .onChange(of: model.downloadDirectoryPath) { _ in interruptedSize = FirmwareDownloader.interruptedSize(in: downloadDirectory) }
+        .onChange(of: model.isDownloadingFirmware) { _ in interruptedSize = FirmwareDownloader.interruptedSize(in: downloadDirectory) }
         .frame(width: 680, height: 740).foregroundStyle(Palette.ink).background(Palette.canvas)
             
     }
+    private var downloadDirectory: URL { URL(fileURLWithPath: model.downloadDirectoryPath, isDirectory: true) }
     private func refreshSettings() async {
         defer { isRefreshingSettings = false }
         model.tools = DeviceService.toolStatus()

@@ -1,6 +1,12 @@
 import AppKit
 import iTelierCore
 
+struct BackupTrashRequest: Identifiable {
+    var id: String { folder.path }
+    let folder: URL
+    let name: String
+}
+
 extension AppModel {
     var canStartBackup: Bool {
         canRequestBackup && !isRefreshing
@@ -69,7 +75,15 @@ extension AppModel {
                 // sans publier le résultat d’une bibliothèque qui n’est plus sélectionnée.
                 guard path == backupDirectoryPath,
                       imports == (UserDefaults.standard.stringArray(forKey: "backupImports") ?? []) else { continue }
+                // Le Finder réutilise le même dossier : une copie refaite n’hérite ni du contrôle ni de la taille d’avant.
+                let previous = Dictionary(backups.map { ($0.id, $0.fingerprint) }, uniquingKeysWith: { first, _ in first })
+                for item in list where !item.complete || previous[item.id] != item.fingerprint {
+                    backupSizes[item.id] = nil; backupContents[item.id] = nil
+                }
                 backups = list; backupLibraryError = nil
+                // À part : une nouvelle lecture de la liste n’attend pas ce calcul, elle le remplace.
+                backupDetailsTask?.cancel()
+                backupDetailsTask = Task { await reloadBackupDetails(library: URL(fileURLWithPath: path)) }
             } catch {
                 guard !Task.isCancelled else { return }
                 guard path == backupDirectoryPath,
@@ -107,6 +121,53 @@ extension AppModel {
                 await self.reloadBackups()
             }
         }
+    }
+
+    /// Tailles et copies interrompues, après l’affichage de la liste : leur calcul peut prendre du temps.
+    private func reloadBackupDetails(library: URL) async {
+        // Une copie en cours grossit encore ; la fin de l’opération relance cette lecture.
+        guard !isBackupBusy else { return }
+        let interrupted = await Task.detached { BackupLibrary.interrupted(in: library) }.value
+        guard !Task.isCancelled, !isBackupBusy else { return }
+        for item in interrupted { backupSizes[item.id] = nil }
+        interruptedBackups = interrupted
+        let folders = backups.map { ($0.id, $0.directory) } + interrupted.map { ($0.id, $0.directory) }
+        let known = Set(folders.map(\.0))
+        backupSizes = backupSizes.filter { known.contains($0.key) }
+        backupContents = backupContents.filter { known.contains($0.key) }
+        for (id, directory) in folders where backupSizes[id] == nil {
+            let task = Task.detached(priority: .utility) { try BackupLibrary.size(of: directory) }
+            let size = try? await withTaskCancellationHandler(operation: { try await task.value }, onCancel: { task.cancel() })
+            guard !Task.isCancelled else { return }
+            if let size { backupSizes[id] = size }
+        }
+    }
+
+    func checkBackupContents(_ backup: LocalBackup) async {
+        guard checkingBackupID == nil, !isBackupBusy else { return }
+        checkingBackupID = backup.id
+        defer { checkingBackupID = nil }
+        do {
+            switch try await Task.detached(priority: .userInitiated, operation: { try backup.checkContents() }).value {
+            case .complete(let files): backupContents[backup.id] = (L("Aucun fichier manquant (\(files) fichiers). Leur contenu n’est pas contrôlé."), false)
+            case .missing(let count, let files): backupContents[backup.id] = (L("Fichiers manquants : \(count) sur \(files). Refaites une sauvegarde avant de compter sur cette copie."), true)
+            case .encrypted: backupContents[backup.id] = (L("L’index d’une sauvegarde chiffrée est protégé : ses fichiers ne peuvent pas être comptés ici."), false)
+            }
+        } catch { backupContents[backup.id] = ((error as? BackupError)?.errorDescription ?? L("Le contrôle n’a pas abouti."), true) }
+    }
+
+    func managedFolder(of backup: LocalBackup) -> URL? {
+        BackupLibrary.managedFolder(of: backup, library: URL(fileURLWithPath: backupDirectoryPath))
+    }
+
+    func moveBackupToTrash(_ request: BackupTrashRequest) async {
+        guard !busy else { return }
+        let library = URL(fileURLWithPath: backupDirectoryPath)
+        do {
+            try await Task.detached { try BackupLibrary.moveToTrash(request.folder, library: library) }.value
+            addActivity(L("Sauvegarde placée dans la corbeille"), L("Elle reste récupérable jusqu’au vidage de la corbeille."), symbol: "trash")
+        } catch { reportFailure(error, operation: .idle) }
+        await reloadBackups()
     }
 
     func revealBackupFolder(_ backup: LocalBackup? = nil) {
@@ -178,7 +239,11 @@ extension AppModel {
         backupProgress = nil; backupPhase = L("Vérification de l’appareil"); page = .backups
         let started = Date()
         backupObservation = Task {
-            defer { isBackupBusy = false; AppDelegate.backupActive = false; backupSession = nil }
+            defer {
+                isBackupBusy = false; AppDelegate.backupActive = false; backupSession = nil
+                // Les tailles ne se lisent qu’une fois l’opération terminée.
+                Task { await self.reloadBackups() }
+            }
             while !Task.isCancelled {
                 if let state = BackupHost.read(session) {
                     backupOperation = state.operation; backupPhase = state.phase; backupProgress = state.progress

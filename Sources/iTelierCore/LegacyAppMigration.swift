@@ -19,8 +19,9 @@ public enum LegacyAppMigration {
 
     public static func hasIncompleteMarker(in directory: URL) -> Bool {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        return files.contains { $0.lastPathComponent == "itelier-incomplete" || fingerprint($0.lastPathComponent) == markerID }
+        return files.contains { isIncompleteMarker($0.lastPathComponent) }
     }
+    static func isIncompleteMarker(_ name: String) -> Bool { name == "itelier-incomplete" || fingerprint(name) == markerID }
 
     public static func prepare() throws {
         let manager = FileManager.default

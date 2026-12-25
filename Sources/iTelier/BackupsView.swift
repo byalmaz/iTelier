@@ -75,8 +75,16 @@ struct BackupsView: View {
             } else {
                 ForEach(model.backups) { backup in backupRow(backup) }
             }
+            if !model.isBackupBusy, !model.interruptedBackups.isEmpty { interruptedCard }
         }
         .task { await model.reloadBackups() }
+        .alert(L("Placer cette sauvegarde dans la corbeille ?"), isPresented: Binding(get: { model.backupFolderToTrash != nil }, set: { if !$0 { model.backupFolderToTrash = nil } }),
+               presenting: model.backupFolderToTrash) { request in
+            Button(L("Placer dans la corbeille"), role: .destructive) { Task { await model.moveBackupToTrash(request) } }
+            Button(L("Annuler"), role: .cancel) {}
+        } message: { request in
+            Text(L("\(request.name) ne sera plus proposée dans iTelier. L’espace est libéré quand vous videz la corbeille."))
+        }
         .task(id: "\(model.selectedDeviceID ?? "none")-\(model.isBackupBusy)-\(model.busy && !model.isReadingBackupEncryption)-\(model.isDemo)") { await model.readBackupEncryption() }
         .onDisappear { password = ""; repeatedPassword = "" }
         .onChange(of: model.selectedDeviceID) { _ in password = ""; repeatedPassword = "" }
@@ -132,6 +140,27 @@ struct BackupsView: View {
         }
     }
 
+    /// Copies arrêtées trop tôt pour être lisibles : elles ne servent plus qu’à occuper le disque.
+    private var interruptedCard: some View {
+        Surface(padding: 20) {
+            VStack(alignment: .leading, spacing: 13) {
+                Text(L("Copies interrompues")).font(.system(size: 16, weight: .medium))
+                Text(L("Ces copies se sont arrêtées trop tôt et ne peuvent pas être restaurées.")).font(.system(size: 11)).foregroundStyle(Palette.secondary)
+                ForEach(model.interruptedBackups) { item in
+                    let date = item.date.map { $0.uiFormatted(date: .long, time: .shortened) } ?? L("Date inconnue")
+                    HStack(spacing: 12) {
+                        Text(date)
+                        if let size = model.backupSizes[item.id] { Text(localizedByteCount(size)).foregroundStyle(Palette.secondary) }
+                        Spacer()
+                        Button(L("Placer dans la corbeille")) {
+                            model.backupFolderToTrash = BackupTrashRequest(folder: item.directory, name: L("La copie interrompue du \(date)"))
+                        }.buttonStyle(QuietButtonStyle()).disabled(model.busy)
+                    }.font(.system(size: 12))
+                }
+            }
+        }
+    }
+
     private func backupRow(_ backup: LocalBackup) -> some View {
         Surface(padding: 20) {
             HStack(spacing: 17) {
@@ -141,11 +170,25 @@ struct BackupsView: View {
                     Text("\(backup.productType) · iOS/iPadOS \(backup.version) · \(backup.encrypted ? L("Chiffrée") : L("Non chiffrée"))")
                         .font(.system(size: 11)).foregroundStyle(Palette.secondary)
                     if let date = backup.date { Text(date, format: .dateTime.day().month(.wide).year().hour().minute()).font(.system(size: 11)).foregroundStyle(Palette.secondary) }
+                    if let size = model.backupSizes[backup.id] { Text(localizedByteCount(size)).font(.system(size: 11)).foregroundStyle(Palette.secondary) }
+                    if let contents = model.backupContents[backup.id] {
+                        Text(contents.text).font(.system(size: 11)).foregroundStyle(contents.warning ? Palette.amber : Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     if let issue = backup.restorationIssue(for: model.device) {
                         Text(issue).font(.system(size: 11)).foregroundStyle(Palette.amber)
                     } else { Text(L("Sauvegarde terminée")).font(.system(size: 11)).foregroundStyle(Palette.mint) }
                 }
                 Spacer()
+                if model.checkingBackupID == backup.id { ProgressView().controlSize(.small) }
+                else {
+                    Button { Task { await model.checkBackupContents(backup) } } label: { Image(systemName: "checklist") }
+                        .help(L("Vérifier qu’aucun fichier ne manque")).accessibilityLabel(L("Vérifier qu’aucun fichier ne manque"))
+                        .disabled(model.checkingBackupID != nil || model.isBackupBusy)
+                }
+                if let folder = model.managedFolder(of: backup) {
+                    Button { model.backupFolderToTrash = BackupTrashRequest(folder: folder, name: backup.name) } label: { Image(systemName: "trash") }
+                        .help(L("Placer dans la corbeille")).accessibilityLabel(L("Placer dans la corbeille")).disabled(model.busy)
+                }
                 Button { model.revealBackupFolder(backup) } label: { Image(systemName: "folder") }
                     .help(L("Afficher dans le Finder")).accessibilityLabel(L("Afficher la sauvegarde dans le Finder"))
                 Button(L("Restaurer…")) { model.presentBackupRestore(backup) }

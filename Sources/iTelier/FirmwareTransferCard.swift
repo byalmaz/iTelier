@@ -9,6 +9,7 @@ struct FirmwareTransferCard: View {
     let size: String
     let fraction: Double?
     let isPaused: Bool
+    var isReconnecting: Bool = false
     let isVerifying: Bool
     var isCheckingExisting: Bool = false
     let isCancelling: Bool
@@ -19,9 +20,10 @@ struct FirmwareTransferCard: View {
         if isCancelling { return L("Annulation…") }
         if isCheckingExisting { return L("Vérification des fichiers locaux") }
         if isVerifying { return L("Vérification de l’IPSW") }
+        if isReconnecting && !isPaused { return L("Connexion interrompue") }
         return isPaused ? L("Téléchargement en pause") : L("Téléchargement de l’IPSW")
     }
-    private var accent: Color { isPaused ? Palette.amber : Palette.accent }
+    private var accent: Color { isPaused || isReconnecting ? Palette.amber : Palette.accent }
 
     var body: some View {
         Surface(padding: 22) {
@@ -54,7 +56,8 @@ struct FirmwareTransferCard: View {
                         Text(isCheckingExisting ? L("Recherche d’un IPSW déjà téléchargé…") : isVerifying ? L("Contrôle de l’intégrité et de la compatibilité…") : size)
                             .font(.system(size: 12, weight: .medium)).monospacedDigit()
                         Text(isCheckingExisting ? L("Un fichier compatible sera réutilisé sans téléchargement.")
-                             : isPaused ? L("Reprenez ici en gardant l’app ouverte.")
+                             : isPaused ? L("Si vous quittez iTelier, la partie déjà reçue est conservée.")
+                             : isReconnecting ? L("Nouvelle tentative automatique. La partie déjà reçue est conservée.")
                              : isVerifying ? L("Le fichier sera proposé pour la restauration une fois validé.")
                              : host.map { L("Depuis Apple · \($0)") } ?? L("Depuis les serveurs Apple"))
                             .font(.system(size: 11)).foregroundStyle(Palette.secondary)

@@ -115,7 +115,7 @@ struct RestoreView: View {
             details: model.downloadRelease.map { "Build \($0.buildID) · \($0.identifier)" } ?? "",
             host: model.downloadRelease?.url.host,
             size: downloadSize, fraction: model.downloadFraction,
-            isPaused: model.isDownloadPaused, isVerifying: model.isInspecting,
+            isPaused: model.isDownloadPaused, isReconnecting: model.isDownloadReconnecting, isVerifying: model.isInspecting,
             isCheckingExisting: model.isCheckingExistingFirmware,
             isCancelling: model.isCancellingFirmware,
             onTogglePause: { model.toggleDownloadPause() },

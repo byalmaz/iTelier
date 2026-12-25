@@ -102,17 +102,7 @@ extension View {
 }
 struct StatusBadge: View {
     let status: CheckStatus
-    var title: String {
-        switch status {
-        case .read: return L("Lu")
-        case .verified: return L("Comparé")
-        case .attention: return L("À examiner")
-        case .unavailable: return L("Non exposé")
-        case .unsupported: return L("Non pris en charge")
-        case .readFailed: return L("Lecture échouée")
-        case .manual: return L("Test manuel")
-        }
-    }
+    var title: String { status.title }
     var color: Color {
         switch status {
         case .read: return Palette.accent
@@ -142,14 +132,7 @@ struct StatusBadge: View {
 }
 struct ReferenceMatchBadge: View {
     let match: ReferenceMatch
-    var title: String {
-        switch match {
-        case .same: return L("Identique")
-        case .different: return L("Écart")
-        case .unreadable: return L("Non comparable")
-        case .initial: return L("Relevé initial")
-        }
-    }
+    var title: String { match.title }
     var body: some View {
         let color = match == .same ? Palette.mint : match == .different ? Palette.amber : Palette.secondary
         Label(title, systemImage: match == .same ? "equal.circle" : match == .different ? "exclamationmark.circle" : "minus.circle")

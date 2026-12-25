@@ -23,6 +23,7 @@ struct WorkspaceView: View {
                         .padding(.horizontal, 30).padding(.vertical, 10)
                         .background(Palette.accent.opacity(0.055))
                 }
+                if let update = model.availableUpdate { updateBanner(update) }
                 ScrollView {
                     if !model.isDemo, !model.isRestoring, !model.restorationComplete,
                        model.device == nil, let issue = model.connectionIssue {
@@ -124,10 +125,22 @@ struct WorkspaceView: View {
         .task {
             model.offerOnboardingIfNeeded()
             while !Task.isCancelled {
+                Task { await model.checkForUpdateIfNeeded() }
                 await model.refresh(automatic: true)
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
             }
         }
+    }
+    private func updateBanner(_ update: AppUpdate) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "arrow.down.app").accessibilityHidden(true)
+            Text(L("Une nouvelle version est disponible : build \(update.build).")).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Link(L("Voir la version"), destination: update.page).fontWeight(.medium)
+            Button(L("Plus tard")) { model.dismissUpdate() }.buttonStyle(.plain).foregroundStyle(Palette.secondary)
+        }.font(.system(size: 11)).foregroundStyle(Palette.accent)
+            .padding(.horizontal, 30).padding(.vertical, 10)
+            .background(Palette.accent.opacity(0.055))
     }
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {

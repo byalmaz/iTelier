@@ -106,10 +106,6 @@ public struct UserFacingError: Sendable {
     private static func transferFailure(_ error: FirmwareTransferError) -> Self {
         switch error {
         case .insufficientSpace: return insufficientSpace()
-        case .insufficientSystemSpace:
-            return Self(title: L("Il n’y a pas assez d’espace sur le Mac"),
-                        message: L("Le téléchargement passe d’abord par le disque interne du Mac. Libérez de l’espace sur ce disque, puis réessayez : changer de dossier ne suffit pas."),
-                        diagnosticCategory: "insufficientSpace")
         case .invalidDestination:
             return folderUnavailable()
         case .incompleteDownload, .checksumMismatch:

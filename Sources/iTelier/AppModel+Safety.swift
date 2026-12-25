@@ -64,7 +64,7 @@ extension AppModel {
         case FirmwareTransferError.httpStatus(let status): category = "httpStatus"; code = status
         case FirmwareTransferError.checksumMismatch: category = "firmwareChecksum"
         case FirmwareTransferError.incompleteDownload: category = "incompleteDownload"
-        case FirmwareTransferError.insufficientSpace, FirmwareTransferError.insufficientSystemSpace: category = "insufficientSpace"
+        case FirmwareTransferError.insufficientSpace: category = "insufficientSpace"
         case is FirmwareTransferError: category = "firmwareTransfer"
         case is URLError: category = "network"
         default: category = "application"

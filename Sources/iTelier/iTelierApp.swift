@@ -120,15 +120,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Self.downloadActive {
             let alert = NSAlert()
             alert.messageText = L("Un téléchargement est en cours.")
-            alert.informativeText = L("Si vous quittez iTelier maintenant, le téléchargement sera abandonné et devra recommencer.")
+            alert.informativeText = L("La partie déjà reçue est conservée. Relancez le même téléchargement pour continuer.")
             alert.addButton(withTitle: L("Continuer le téléchargement"))
-            alert.addButton(withTitle: L("Quitter et abandonner"))
+            alert.addButton(withTitle: L("Quitter"))
             if alert.runModal() == .alertFirstButtonReturn { showWindows(); return .terminateCancel }
             // Le transfert a pu se terminer pendant l’affichage de l’alerte.
             guard Self.downloadActive else { return .terminateNow }
             Self.cancelDownload?()
             Task { @MainActor in
-                // Laisser le téléchargement effacer son dossier de travail, sans bloquer la fermeture.
+                // Laisser le téléchargement fermer proprement son fichier, sans bloquer la fermeture.
                 for _ in 0..<50 where Self.downloadActive { try? await Task.sleep(nanoseconds: 100_000_000) }
                 NSApp.reply(toApplicationShouldTerminate: true)
             }

@@ -103,7 +103,7 @@ public struct FirmwareCatalogResult: Sendable {
 }
 
 public enum FirmwareTransferError: LocalizedError, Sendable {
-    case invalidMetadata, untrustedURL, httpStatus(Int), metadataTooLarge, incompleteDownload, checksumMismatch, invalidDestination, insufficientSpace, insufficientSystemSpace
+    case invalidMetadata, untrustedURL, httpStatus(Int), metadataTooLarge, incompleteDownload, checksumMismatch, invalidDestination, insufficientSpace
     public var errorDescription: String? {
         switch self {
         case .invalidMetadata: return L("Le catalogue a renvoyé des métadonnées de firmware invalides.")
@@ -114,7 +114,6 @@ public enum FirmwareTransferError: LocalizedError, Sendable {
         case .checksumMismatch: return L("L’empreinte du fichier ne correspond pas au catalogue. Le téléchargement a été supprimé.")
         case .invalidDestination: return L("Choisissez un dossier accessible pour enregistrer le fichier IPSW.")
         case .insufficientSpace: return L("L’espace libre du dossier choisi est insuffisant pour ce fichier IPSW.")
-        case .insufficientSystemSpace: return L("L’espace libre du disque interne du Mac est insuffisant pour recevoir ce fichier IPSW.")
         }
     }
 }

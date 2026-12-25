@@ -267,8 +267,10 @@ struct CheckView: View {
                     VStack(alignment: .trailing, spacing: 12) {
                         Toggle(L("Afficher les numéros de série"), isOn: $model.revealIdentifiers).toggleStyle(.switch).controlSize(.mini)
                             .font(.system(size: 10)).fixedSize()
-                        Button { model.exportReport() } label: { Label(L("Exporter le rapport"), systemImage: "square.and.arrow.up") }
-                            .buttonStyle(QuietButtonStyle()).help(model.revealIdentifiers ? L("L’export contiendra les numéros de série") : L("Les numéros de série seront masqués"))
+                        HStack(spacing: 10) {
+                            Button { model.exportCheckPDF() } label: { Label(L("Rapport PDF…"), systemImage: "doc.richtext") }
+                            Button(L("Données JSON…")) { model.exportReport() }
+                        }.fixedSize().buttonStyle(QuietButtonStyle()).help(model.revealIdentifiers ? L("L’export contiendra les numéros de série") : L("Les numéros de série seront masqués"))
                     }
                 }
             }

@@ -146,6 +146,20 @@ final class AppModel: ObservableObject {
     @Published var catalogUpdatedAt: Date?
     @Published var isDownloadingFirmware = false
     @Published var isDownloadPaused = false
+    /// La connexion est perdue et une nouvelle tentative est prévue.
+    @Published var isDownloadReconnecting = false
+    @Published var availableUpdate: AppUpdate?
+    @Published var checksForUpdates = UserDefaults.standard.object(forKey: "checksForUpdates") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(checksForUpdates, forKey: "checksForUpdates"); if !checksForUpdates { availableUpdate = nil } }
+    }
+    var isCheckingForUpdate = false
+    var lastUpdateAttempt: Date?
+    @Published var backupSizes: [String: Int64] = [:]
+    @Published var backupContents: [String: (text: String, warning: Bool)] = [:]
+    @Published var checkingBackupID: String?
+    var backupDetailsTask: Task<Void, Never>?
+    @Published var interruptedBackups: [InterruptedBackup] = []
+    @Published var backupFolderToTrash: BackupTrashRequest?
     @Published var isCancellingFirmware = false
     @Published var isCheckingExistingFirmware = false
     @Published var downloadRelease: FirmwareRelease?
@@ -544,6 +558,7 @@ final class AppModel: ObservableObject {
         isCheckingExistingFirmware = true
         isInspecting = true
         isDownloadPaused = false
+        isDownloadReconnecting = false
         isCancellingFirmware = false
         downloadControl = FirmwareDownloadControl()
         downloadRelease = release
@@ -557,7 +572,11 @@ final class AppModel: ObservableObject {
         resetAcknowledgements()
         AppDelegate.downloadActive = true
         updateCloseButton()
-        AppDelegate.cancelDownload = { [weak self] in self?.cancelFirmwareDownload() }
+        AppDelegate.cancelDownload = { [weak self] in
+            // En quittant, la partie déjà reçue est gardée pour la prochaine ouverture.
+            self?.downloadControl?.keepPartial()
+            self?.cancelFirmwareDownload()
+        }
         keepAwake(true)
         downloadTask = Task { await performFirmwareDownload(release, directory: directory, id: id) }
     }
@@ -599,6 +618,7 @@ final class AppModel: ObservableObject {
                 isDownloadingFirmware = false
                 isCheckingExistingFirmware = false
                 isDownloadPaused = false
+                isDownloadReconnecting = false
                 isCancellingFirmware = false
                 downloadControl = nil
                 isInspecting = false
@@ -632,10 +652,17 @@ final class AppModel: ObservableObject {
                 addActivity(L("Téléchargement lancé"), "\(release.identifier) · version \(release.displayVersion) · build \(release.buildID).", symbol: "arrow.down.circle")
                 guard let control = downloadControl else { throw CancellationError() }
                 let url = try await firmwareDownloader.download(release, to: directory, control: control,
+                    onReconnecting: { [weak self] value in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.downloadID == id, self.isDownloadReconnecting != value else { return }
+                            self.isDownloadReconnecting = value
+                        }
+                    },
                     onTransferCompleted: { [weak self] in
                         Task { @MainActor [weak self] in
                             guard let self, self.downloadID == id else { return }
                             self.isDownloadPaused = false
+                            self.isDownloadReconnecting = false
                             self.keepAwake(true)
                             self.isInspecting = true
                             if !self.isCancellingFirmware { self.downloadPhase = L("Vérification de l’IPSW") }
@@ -774,14 +801,7 @@ final class AppModel: ObservableObject {
         return sensitive && !revealIdentifiers ? "••••••••" : value
     }
     func checkValue(_ item: CheckItem) -> String {
-        if item.actual != nil { return visible(item.actual, sensitive: item.sensitive) }
-        switch item.status {
-        case .readFailed: return L("Lecture échouée")
-        case .unsupported: return L("Non pris en charge")
-        case .manual: return L("Sur l’appareil")
-        case .attention: return L("Valeurs divergentes")
-        default: return L("Non exposé")
-        }
+        item.displayedValue(revealIdentifiers: revealIdentifiers)
     }
     func sanitizedLog(_ text: String) -> String {
         guard !revealIdentifiers else { return text }

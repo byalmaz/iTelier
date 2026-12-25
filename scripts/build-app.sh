@@ -96,7 +96,7 @@ cat > "$staged_bundle/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>iTelier</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>48</string>
+  <key>CFBundleVersion</key><string>49</string>
   <key>CFBundleDevelopmentRegion</key><string>fr</string>
   <key>CFBundleLocalizations</key><array><string>fr</string><string>en</string><string>zh-Hans</string><string>hi</string><string>es</string><string>ar</string><string>bn</string><string>pt-BR</string><string>ru</string><string>id</string></array>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

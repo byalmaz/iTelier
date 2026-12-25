@@ -2,6 +2,8 @@
 
 **The free, open-source alternative to 3uTools and iMazing on Mac.** iTelier is a native macOS app to inspect an iPhone or iPad, make local backups, browse firmware versions, download Apple-hosted IPSWs and restore them. It presents the data it can actually read, with explicit limits rather than an invented authenticity score.
 
+![iTelier on macOS: Verification in demo mode with sample data](assets/verification-demo.webp)
+
 **L’alternative libre et gratuite à 3uTools et iMazing sur Mac.** iTelier est une première version d’application macOS en SwiftUI. Elle propose un **Check** de l’appareil, des **sauvegardes locales** et une **restauration IPSW**, depuis un fichier local ou une version téléchargée avec son catalogue. Son interface associe un fond indigo continu, des cartes translucides, des halos cyan, des icônes vectorielles en verre irisé et des boutons jaunes. Le projet utilise sa propre identité visuelle et ne reprend aucun logo ni asset d’un autre logiciel.
 
 - **Libre et gratuit** : code ouvert sous licence MIT, que chacun peut lire, vérifier et améliorer.

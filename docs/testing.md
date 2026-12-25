@@ -1,5 +1,19 @@
 # Tests du cœur
 
+## Build 48 — corrections de l’audit et signalement GitHub
+
+Un audit complet (restauration, sauvegarde, vérification, firmware, interface) a confirmé 28 défauts distincts, tous corrigés. Les principaux :
+
+- sauvegarde chiffrée impossible sur un appareil dont le chiffrement n’avait jamais été configuré (réponse vide de `WillEncrypt`) ; nouveau mot de passe ignoré en silence quand un autre est déjà actif ; progression qui suivait un lot au lieu de l’ensemble ; sauvegarde masquée par un `Info.plist` de plus de 16 Mio ;
+- apparence, sens de lecture et commandes du menu figés à leur état du lancement ;
+- lecture USB possible d’un appareil en cours d’écriture ; mise à jour vers un ancien build acceptée entre « 26 » et « 26.0 » ; interrogation d’un verrou capable de faire échouer un worker au démarrage ;
+- téléchargement perdu sans avertissement à la fermeture, veille du Mac pendant le transfert, espace du disque interne non vérifié ;
+- fiche de l’appareil vide pendant un téléchargement, aide à la connexion masquée après une ancienne réussite.
+
+Une liaison perdue pendant l’envoi du système a maintenant sa propre explication. L’écran Rapport d’incident peut ouvrir un ticket GitHub prérempli ; l’adresse est limitée à 6 000 octets, car GitHub renvoie une erreur vers 7 000.
+
+Validation locale du 25 décembre 2026 : **192 tests du cœur réussis**, dont 23 nouveaux ; helper de restauration inerte, dépendances, marque, signature stricte et tests de firmware sur le bundle réussis. Contrôle à l’écran en mode aperçu : Sombre, Clair et Système changés à chaud, arabe de droite à gauche, écran de signalement. **Aucun appareil réel n’a été utilisé** : la sauvegarde chiffrée, la restauration et la détection pendant une écriture restent à valider sur un iPhone.
+
 ## Préversion publiée — build 47
 
 La [préversion v0.2.0-beta.7](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.7), publiée le 2 décembre 2026, distribue le DMG arm64 du build 47 et son fichier SHA-256. Le tag cible `058b4601a514919fd2563c654ac11145a0a4be96`. Le [workflow macOS 46919017533](https://github.com/byalmaz/iTelier/actions/runs/46919017533) a réussi les 169 tests XCTest, le helper inerte, l’intégrité des dépendances, la compilation, les tests de firmware de composant sur le bundle final, puis la création du ZIP et du DMG déposés en artifact.

@@ -19,10 +19,17 @@ public struct RestoreHostSnapshot: Codable, Sendable {
         guard finished, let exitCode else { return .unconfirmed }
         var tracker = RestoreCompletionTracker()
         log.forEach { tracker.append($0) }
-        let observed = tracker.completion(exitCode: exitCode)
+        // Le worker traduit « code 0 sans confirmation » en code 2 : ce n’est pas un échec constaté.
+        let observed = tracker.completion(exitCode: engineCompletion == .unconfirmed ? 0 : exitCode)
         if observed == .failed || engineCompletion == .failed { return .failed }
+        if engineCompletion == .unconfirmed { return .unconfirmed }
         if engineCompletion == .confirmed { return .confirmed }
         return observed
+    }
+
+    /// Une réussite ne masque l’aide à la connexion que le temps du redémarrage qui la suit.
+    public func recentlyConfirmed(now: Date = Date()) -> Bool {
+        completion == .confirmed && now.timeIntervalSince(updatedAt) < 600
     }
 }
 
@@ -99,8 +106,14 @@ public enum RestoreHost {
         return isLocked(root: directory)
     }
 
-    public static var activeECIDs: Set<String> {
-        Set(sessions().compactMap { entry in
+    /// Un ancien worker, sans cible enregistrée, tient le verrou global en exclusivité : il ne peut
+    /// pas être actif en même temps qu’une restauration identifiée, qui le partage.
+    public static var legacyWorkerMayRun: Bool { legacyWorkerMayRun(root: root) }
+    static func legacyWorkerMayRun(root: URL) -> Bool { isLocked(root: root) && activeECIDs(root: root).isEmpty }
+
+    public static var activeECIDs: Set<String> { activeECIDs(root: root) }
+    static func activeECIDs(root: URL) -> Set<String> {
+        Set(sessions(root: root).compactMap { entry in
             guard isSessionRunning(entry.directory), let target = entry.snapshot.target else { return nil }
             return target.ecid
         })
@@ -130,8 +143,16 @@ public enum RestoreHost {
     }
 
     static func isLocked(root: URL) -> Bool {
-        guard let lock = try? HostLock(root: root, acquire: false) else { return true }
-        return lock.wasBusy
+        // Interroger sans prendre le verrou : une prise, même brève, ferait échouer un worker qui démarre.
+        // Sur Darwin, F_GETLK signale aussi les verrous flock. Toute erreur compte comme un verrou occupé.
+        guard (try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return true }
+        let fd = Darwin.open(root.appendingPathComponent("engine.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+        guard fd >= 0 else { return true }
+        defer { Darwin.close(fd) }
+        var query = flock()
+        query.l_type = Int16(F_WRLCK); query.l_whence = Int16(SEEK_SET); query.l_start = 0; query.l_len = 0
+        guard fcntl(fd, F_GETLK, &query) == 0 else { return true }
+        return query.l_type != Int16(F_UNLCK)
     }
 
     public static func latest() -> (directory: URL, snapshot: RestoreHostSnapshot)? {
@@ -149,6 +170,8 @@ public enum RestoreHost {
         let started = Date()
         var previous: RestoreHostSnapshot?
         while true {
+            // Lire le verrou avant le journal : le résultat final est toujours écrit avant sa libération.
+            let running = isSessionRunning(directory)
             if let state = read(directory) {
                 if state.phase != previous?.phase { onEvent(.phase(state.phase)) }
                 if let progress = state.progress, progress != previous?.progress { onEvent(.progress(progress)) }
@@ -161,7 +184,7 @@ public enum RestoreHost {
                     return CommandResult(stdout: Data(state.log.joined(separator: "\n").utf8), stderr: Data(), exitCode: exitCode)
                 }
             }
-            if !isSessionRunning(directory), Date().timeIntervalSince(started) > 15 {
+            if !running, Date().timeIntervalSince(started) > 15 {
                 throw DeviceServiceError.unsafeRestore(L("Le moteur de restauration s’est arrêté sans résultat confirmé. Gardez l’appareil connecté et consultez le rapport d’incident."))
             }
             // Cancellation stops observing, never the independent worker.

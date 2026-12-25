@@ -10,13 +10,7 @@ struct iTelierApp: App {
         WindowGroup {
             Group {
             if let model = startup.model {
-            WorkspaceView()
-                .environmentObject(model)
-                .preferredColorScheme(model.appearance.colorScheme)
-                .environment(\.locale, model.language.locale)
-                .environment(\.layoutDirection, model.language.layoutDirection)
-                .frame(minWidth: 1060, minHeight: 740)
-                .onAppear { NSApp.setActivationPolicy(.regular) }
+                ModelRoot(model: model)
             } else {
                 ProgressView(L("Ouverture d’iTelier…"))
                     .frame(minWidth: 1060, minHeight: 740)
@@ -34,25 +28,47 @@ struct iTelierApp: App {
                     .keyboardShortcut(",", modifiers: .command)
             }
             CommandMenu(L("Appareil")) {
-                Button(L("Actualiser")) { Task { await model.refresh() } }
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(!model.canRefreshDevices)
-                Button(L("Vérifier l’appareil")) { Task { await model.runCheck() } }
-                    .keyboardShortcut("k", modifiers: .command)
-                    .disabled(model.device == nil || model.busy)
-                Button(L("Choisir un IPSW…")) { model.page = .restore; model.chooseFirmware() }
-                    .keyboardShortcut("o", modifiers: .command)
-                    .disabled(!model.canInspect)
-                Button(L("Choisir une version…")) { model.openFirmwareBrowser() }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
-                    .disabled(model.preparationBusy || model.showSettings || model.showConfirmation)
-                Divider()
-                ForEach(Array(WorkspacePage.allCases.enumerated()), id: \.element.id) { index, page in
-                    Button(page.title) { model.page = page }
-                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
-                }
+                DeviceCommands(model: model)
             }
             }
+        }
+    }
+}
+
+/// `AppStartup` ne publie que la création du modèle. Ces deux vues l’observent directement :
+/// sans elles, la langue et l’état des commandes resteraient ceux du lancement.
+/// L’apparence est réglée une seule fois, pour toutes les fenêtres, par `applyAppearance`.
+private struct ModelRoot: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        WorkspaceView()
+            .environmentObject(model)
+            .environment(\.locale, model.language.locale)
+            .environment(\.layoutDirection, model.language.layoutDirection)
+            .frame(minWidth: 1060, minHeight: 740)
+            .onAppear { NSApp.setActivationPolicy(.regular) }
+    }
+}
+
+private struct DeviceCommands: View {
+    @ObservedObject var model: AppModel
+    var body: some View {
+        Button(L("Actualiser")) { Task { await model.refresh() } }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(!model.canRefreshDevices)
+        Button(L("Vérifier l’appareil")) { Task { await model.runCheck() } }
+            .keyboardShortcut("k", modifiers: .command)
+            .disabled(model.device == nil || model.busy)
+        Button(L("Choisir un IPSW…")) { model.page = .restore; model.chooseFirmware() }
+            .keyboardShortcut("o", modifiers: .command)
+            .disabled(!model.canInspect)
+        Button(L("Choisir une version…")) { model.openFirmwareBrowser() }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(model.preparationBusy || model.showSettings || model.showConfirmation)
+        Divider()
+        ForEach(Array(WorkspacePage.allCases.enumerated()), id: \.element.id) { index, page in
+            Button(page.title) { model.page = page }
+                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
         }
     }
 }
@@ -81,6 +97,8 @@ private final class AppStartup: ObservableObject {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var restorationActive = false
     static var backupActive = false
+    static var downloadActive = false
+    static var cancelDownload: (() -> Void)?
     static var onCleanExit: (() -> Void)?
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { DockMenuController.shared.menu() }
     func applicationWillTerminate(_ notification: Notification) { Self.onCleanExit?() }
@@ -96,10 +114,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.informativeText = L("Gardez iTelier ouvert et l’appareil connecté jusqu’à la fin de l’opération.")
             alert.addButton(withTitle: L("Laisser l’opération se terminer"))
             alert.runModal()
-            NSApp.activate(ignoringOtherApps: true)
-            for window in NSApp.windows where window.canBecomeMain { window.makeKeyAndOrderFront(nil) }
+            showWindows()
             return .terminateCancel
         }
+        if Self.downloadActive {
+            let alert = NSAlert()
+            alert.messageText = L("Un téléchargement est en cours.")
+            alert.informativeText = L("Si vous quittez iTelier maintenant, le téléchargement sera abandonné et devra recommencer.")
+            alert.addButton(withTitle: L("Continuer le téléchargement"))
+            alert.addButton(withTitle: L("Quitter et abandonner"))
+            if alert.runModal() == .alertFirstButtonReturn { showWindows(); return .terminateCancel }
+            // Le transfert a pu se terminer pendant l’affichage de l’alerte.
+            guard Self.downloadActive else { return .terminateNow }
+            Self.cancelDownload?()
+            Task { @MainActor in
+                // Laisser le téléchargement effacer son dossier de travail, sans bloquer la fermeture.
+                for _ in 0..<50 where Self.downloadActive { try? await Task.sleep(nanoseconds: 100_000_000) }
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
         return .terminateNow
+    }
+    private func showWindows() {
+        NSApp.activate(ignoringOtherApps: true)
+        for window in NSApp.windows where window.canBecomeMain { window.makeKeyAndOrderFront(nil) }
     }
 }

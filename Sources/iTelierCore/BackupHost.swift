@@ -196,8 +196,12 @@ public enum BackupHost {
                     if request.enableEncryption {
                         let result = try await runner.run(executable: infoTool.path, arguments: ["-u", current.id, "-q", "com.apple.mobile.backup", "-k", "WillEncrypt"])
                         let state = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                        guard result.exitCode == 0, ["true", "false"].contains(state) else { throw BackupError.invalid(L("Impossible de vérifier le chiffrement de l’appareil.")) }
-                        if state == "false" {
+                        guard result.exitCode == 0, ["true", "false", ""].contains(state) else { throw BackupError.invalid(L("Impossible de vérifier le chiffrement de l’appareil.")) }
+                        guard state != "true" || password.isEmpty else {
+                            throw BackupError.invalid(L("Le chiffrement est déjà actif sur cet appareil avec un mot de passe existant. Le nouveau mot de passe n’a pas été appliqué : relancez la sauvegarde sans en saisir."))
+                        }
+                        // Une clé absente (réponse vide) signifie que le chiffrement n’a jamais été configuré.
+                        if state != "true" {
                             guard !password.isEmpty else { throw BackupError.invalid(L("Choisissez un mot de passe pour activer le chiffrement.")) }
                             journal.phase(L("Confirmez le chiffrement sur l’appareil"))
                             // -i: the new password and its confirmation are read from standard input.
@@ -253,6 +257,13 @@ public enum BackupHost {
         } catch { return 2 }
     }
 
+    /// « 60% (3 MB/5 MB) » décrit un lot ; seule la ligne « 4% Finished » décrit l’ensemble.
+    static func overallProgress(_ line: String) -> Double? {
+        guard let range = line.range(of: "[0-9]{1,3}(?=% Finished)", options: .regularExpression),
+              let percent = Double(line[range]), percent <= 100 else { return nil }
+        return percent / 100
+    }
+
     static func failureMessage(_ output: String) -> String {
         let text = output.lowercased()
         if text.contains("password") && (text.contains("incorrect") || text.contains("invalid")) { return L("Le mot de passe de la sauvegarde est incorrect.") }
@@ -276,9 +287,7 @@ private final class BackupProgressJournal: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         // Allowlisted progress only: no file paths, contacts, identifiers or passwords in journals.
         if line.contains("Waiting for passcode") { state.phase = L("Saisissez le code de déverrouillage sur l’appareil") }
-        if let range = line.range(of: "[0-9]{1,3}%", options: .regularExpression), let percent = Double(line[range].dropLast()), percent <= 100 {
-            state.progress = percent / 100
-        }
+        if let progress = BackupHost.overallProgress(line) { state.progress = progress }
         if Date().timeIntervalSince(lastSave) > 0.5 { save() }
     }
     func finish(code: Int32, phase: String) {

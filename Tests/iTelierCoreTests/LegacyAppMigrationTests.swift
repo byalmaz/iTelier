@@ -68,6 +68,31 @@ final class LegacyAppMigrationTests: XCTestCase {
         }
     }
 
+    func testMigrationInterruptedBetweenTheTwoMovesCanResume() throws {
+        try fixture { support, downloads, preferences, defaults, domain in
+            _ = try directory(support, "Backups/TEST")
+            // Premier déplacement déjà effectué, second jamais commencé.
+            try FileManager.default.createDirectory(at: downloads.appendingPathComponent("iTelier"), withIntermediateDirectories: true)
+            try LegacyAppMigration.prepare(support: support, downloads: downloads, preferences: preferences, defaults: defaults, domain: domain)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: support.appendingPathComponent("iTelier/Backups/TEST").path))
+        }
+    }
+
+    func testRefusedDownloadsAccessDoesNotBlockTheApplication() throws {
+        try fixture { support, downloads, preferences, defaults, domain in
+            _ = try directory(support, "Backups/TEST")
+            let firmware = try directory(downloads)
+            let data = try PropertyListSerialization.data(fromPropertyList: ["downloadDirectory": firmware.path], format: .binary, options: 0)
+            try data.write(to: preferences.appendingPathComponent(previousDomain + ".plist"))
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: downloads.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: downloads.path) }
+            try LegacyAppMigration.prepare(support: support, downloads: downloads, preferences: preferences, defaults: defaults, domain: domain)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: support.appendingPathComponent("iTelier/Backups/TEST").path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: firmware.path))
+            XCTAssertEqual(defaults.persistentDomain(forName: domain)?["downloadDirectory"] as? String, firmware.path)
+        }
+    }
+
     func testSymlinkAndActiveOperationsBlockMigration() throws {
         try fixture { support, downloads, preferences, defaults, domain in
             let outside = support.appendingPathComponent("outside")

@@ -20,17 +20,18 @@ public struct LocalBackup: Identifiable, Sendable {
             throw BackupError.invalid(L("Le dossier de sauvegarde n’est pas valide ou contient un lien symbolique."))
         }
         var bytes = Data()
-        func plist(_ name: String) throws -> [String: Any] {
+        func plist(_ name: String, limit: Int = 16 * 1_024 * 1_024) throws -> [String: Any] {
             let url = directory.appendingPathComponent(name)
             guard url == url.resolvingSymlinksInPath() else { throw BackupError.invalid(L("Les métadonnées ne peuvent pas être des liens symboliques.")) }
-            let data = try RestoreHost.readBounded(url, limit: 16 * 1_024 * 1_024)
+            let data = try RestoreHost.readBounded(url, limit: limit)
             bytes.append(data)
             guard let object = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
                 throw BackupError.invalid(L("Métadonnées de sauvegarde illisibles."))
             }
             return object
         }
-        let info = try plist("Info.plist"), manifest = try plist("Manifest.plist"), status = try plist("Status.plist")
+        // Info.plist contient l’icône et les métadonnées de chaque app : il dépasse 16 Mio sur un appareil très rempli.
+        let info = try plist("Info.plist", limit: 128 * 1_024 * 1_024), manifest = try plist("Manifest.plist"), status = try plist("Status.plist")
         guard let product = info["Product Type"] as? String, product.hasPrefix("iPhone") || product.hasPrefix("iPad"),
               let version = info["Product Version"] as? String,
               let encryption = manifest["IsEncrypted"] as? Bool else {

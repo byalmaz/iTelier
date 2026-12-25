@@ -60,7 +60,9 @@ public enum LegacyAppMigration {
             }
             previousValues = values
         }
-        let moves = [(oldSupport, newSupport), (oldDownloads, newDownloads)].compactMap { source, destination in
+        // L’ancien dossier Application Support sert à retrouver l’autre : le déplacer en dernier
+        // permet de reprendre une migration interrompue.
+        let moves = [(oldDownloads, newDownloads), (oldSupport, newSupport)].compactMap { source, destination in
             source.map { ($0, destination) }
         }
         // Préflight complet avant le premier déplacement : aucun écrasement, aucun lien suivi.
@@ -85,11 +87,20 @@ public enum LegacyAppMigration {
             }
         }
         defer { withExtendedLifetime(locks) {} }
-        for (source, destination) in moves { try manager.moveItem(at: source, to: destination) }
+        var movedDownloads = true
+        for (source, destination) in moves {
+            do { try manager.moveItem(at: source, to: destination) }
+            catch {
+                // macOS peut refuser l’accès à Téléchargements. L’ancien dossier d’IPSW reste alors à sa
+                // place, avec ses réglages, sans empêcher l’app de s’ouvrir.
+                guard destination == newDownloads else { throw error }
+                movedDownloads = false
+            }
+        }
 
         func remapped(_ value: Any) -> Any {
             if let string = value as? String {
-                for parent in [support, downloads] {
+                for parent in movedDownloads ? [support, downloads] : [support] {
                     let prefix = parent.path + "/"
                     guard string.hasPrefix(prefix) else { continue }
                     let remainder = String(string.dropFirst(prefix.count))

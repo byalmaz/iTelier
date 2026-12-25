@@ -29,7 +29,7 @@ struct RestoreSessionsView: View {
                                         .background(device.id == model.selectedDeviceID ? Palette.accent.opacity(0.10) : Palette.card.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(device.id == model.selectedDeviceID ? Palette.accent : Palette.line))
                                         .contentShape(Rectangle())
-                                }.buttonStyle(.plain).disabled(model.isBackupBusy || model.isRefreshing)
+                                }.buttonStyle(.plain).disabled(!model.canSelectDevice)
                             }
                         }
                     }

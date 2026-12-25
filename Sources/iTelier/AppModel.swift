@@ -169,12 +169,16 @@ final class AppModel: ObservableObject {
     let service = DeviceService()
     private let firmwareCatalog = FirmwareCatalog()
     private let firmwareDownloader = FirmwareDownloader()
+    /// ECID des appareils déjà lus pendant cette session, en mémoire seulement : une lecture manquée
+    /// ne doit pas masquer un ancien iPhone jusqu’à la fin de la restauration d’un autre.
+    private var identifiedDevices: [String: String] = [:]
     private var refreshGeneration = 0
     private var catalogGeneration = 0
     private var catalogRequestTask: Task<FirmwareCatalogResult, Error>?
     private var downloadTask: Task<Void, Never>?
     private var downloadControl: FirmwareDownloadControl?
     private var downloadID: UUID?
+    private var downloadActivity: NSObjectProtocol?
 
     init() {
         DockMenuController.shared.model = self
@@ -208,12 +212,15 @@ final class AppModel: ObservableObject {
         return report
     }
     var busy: Bool { isReadingDeviceInformation || isReadingBackupEncryption || isPreparingBackup || isBackupBusy || isRestoring || isInspecting || isChecking || isDownloadingFirmware || isChoosingDownloadFolder || isManagingReference }
+    /// Opérations qui occupent l’appareil. Un téléchargement ou l’analyse d’un IPSW n’utilise pas l’USB.
+    var usbBusy: Bool { isReadingDeviceInformation || isReadingBackupEncryption || isPreparingBackup || isBackupBusy || isRestoring || isChecking || isManagingReference }
+    var canSelectDevice: Bool { !isPreparingBackup && !isBackupBusy && !isRefreshing && !isChecking && !isReadingDeviceInformation && !isReadingBackupEncryption && !showConfirmation }
     // Choosing a mode only changes local preparation. Downloading or inspecting an
     // IPSW must not lock it; the selected mode is validated again before execution.
     var canChangeRestoreMode: Bool { !selectedDeviceRestoring && !isBackupBusy }
     // Downloads and local IPSW analysis do not use USB. Keep discovering devices during them.
     var canRefreshDevices: Bool { !isReadingDeviceInformation && !isDemo && !isReadingBackupEncryption && !isPreparingBackup && !isBackupBusy && !hasUnidentifiedRestore && !isChecking && !isRefreshing && !isManagingReference }
-    var canInspect: Bool { !preparationBusy && !isRefreshing && !isDemo }
+    var canInspect: Bool { !preparationBusy && !isDemo }
     var needsSystemDeclaration: Bool { restoreMode == .preserveData && device != nil && device?.mode != .normal }
     var systemDeclaration: RestoreSystemDeclaration? {
         guard needsSystemDeclaration, let device, let target = declaredSystemTarget,
@@ -256,15 +263,24 @@ final class AppModel: ObservableObject {
         confirmationSystemDeclaration = systemDeclaration
         operationAcknowledged = false
         showRestorePreparation = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            guard self.canConfirmRestore else { return }
-            self.showConfirmation = true
+        let targetID = device?.id
+        Task {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            // Une actualisation automatique peut commencer pendant la fermeture de la fenêtre précédente.
+            while isRefreshing { try? await Task.sleep(nanoseconds: 100_000_000) }
+            guard canConfirmRestore else {
+                if confirmationDevice != nil || device?.id != targetID {
+                    alert = L("L’appareil a changé ou a été déconnecté. Vérifiez la cible et confirmez à nouveau la restauration.")
+                }
+                return
+            }
+            showConfirmation = true
         }
     }
     func installed(_ name: String) -> Bool { tools.first { $0.name == name }?.isInstalled == true }
 
     func selectDevice(_ id: String?) {
-        guard !isPreparingBackup, !isBackupBusy, !isRefreshing, !isChecking, !isReadingDeviceInformation, !isReadingBackupEncryption, !showConfirmation else { return }
+        guard canSelectDevice else { return }
         selectedDeviceID = id
         report = nil
         checkReference = nil
@@ -293,15 +309,19 @@ final class AppModel: ObservableObject {
         let generation = refreshGeneration
         defer { isRefreshing = false }
         tools = DeviceService.toolStatus()
+        if restorationComplete, restoreSessions.first?.snapshot.recentlyConfirmed() != true { restorationComplete = false }
         do {
             let activeECIDs = Set(restoreSessions.filter(\.isActive).compactMap { $0.snapshot.target?.ecid })
-            var found = try await service.discover(excludingRestoreECIDs: activeECIDs)
+            let knownIDs = Set(identifiedDevices.filter { !activeECIDs.contains($0.value) }.keys)
+            var found = try await service.discover(excludingRestoreECIDs: activeECIDs, knownIDs: knownIDs)
             guard generation == refreshGeneration, !isDemo else { return }
             found += devices.filter { candidate in
                 activeECIDs.contains(candidate.ecid ?? "") && !found.contains(where: { $0.id == candidate.id })
             }
             let previous = selectedDeviceID
             devices = found
+            for snapshot in found where snapshot.mode == .normal { identifiedDevices[snapshot.id] = snapshot.ecid }
+            if !isRestoring && !found.isEmpty { restorationComplete = false }
             if showConfirmation, let confirmationDevice,
                !found.contains(where: { $0.id == confirmationDevice.id && $0.ecid == confirmationDevice.ecid
                    && $0.productType == confirmationDevice.productType && $0.hardwareModel == confirmationDevice.hardwareModel }) {
@@ -411,7 +431,7 @@ final class AppModel: ObservableObject {
             firmware = try await service.inspectIPSW(at: url)
             addActivity(L("IPSW analysé"), L("\(url.lastPathComponent) · manifeste et SHA-256 lus."), symbol: "doc.badge.gearshape")
         } catch {
-            reportFailure(error)
+            reportFailure(error, operation: .firmwareInspection)
         }
     }
 
@@ -512,7 +532,7 @@ final class AppModel: ObservableObject {
             preparingCatalogRestore = prepareRestore
             catalogRestoreTarget = prepareRestore ? device?.id : nil
             beginFirmwareDownload(release, directory: directory)
-        } catch { reportFailure(error) }
+        } catch { reportFailure(error, operation: .firmwareDownload) }
     }
 
     private func beginFirmwareDownload(_ release: FirmwareRelease, directory: URL) {
@@ -535,7 +555,21 @@ final class AppModel: ObservableObject {
         firmware = nil
         firmwareSourceRelease = nil
         resetAcknowledgements()
+        AppDelegate.downloadActive = true
+        updateCloseButton()
+        AppDelegate.cancelDownload = { [weak self] in self?.cancelFirmwareDownload() }
+        keepAwake(true)
         downloadTask = Task { await performFirmwareDownload(release, directory: directory, id: id) }
+    }
+
+    /// Empêche la veille automatique pendant un transfert ou sa vérification, jamais pendant une pause.
+    private func keepAwake(_ enabled: Bool) {
+        if enabled, downloadActivity == nil {
+            downloadActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                                     reason: L("Téléchargement de l’IPSW"))
+        } else if !enabled, let activity = downloadActivity {
+            ProcessInfo.processInfo.endActivity(activity); downloadActivity = nil
+        }
     }
 
     func cancelFirmwareDownload() {
@@ -549,6 +583,7 @@ final class AppModel: ObservableObject {
         guard isDownloadingFirmware, !isInspecting, !isCancellingFirmware,
               downloadControl?.setPaused(!isDownloadPaused) == true else { return }
         isDownloadPaused.toggle()
+        keepAwake(!isDownloadPaused)
         downloadPhase = isDownloadPaused ? L("Téléchargement en pause")
             : preparingCatalogRestore ? L("Téléchargement avant restauration") : L("Téléchargement depuis Apple")
         track(.firmwareDownload, phase: downloadPhase)
@@ -569,6 +604,9 @@ final class AppModel: ObservableObject {
                 isInspecting = false
                 downloadTask = nil
                 downloadID = nil
+                AppDelegate.downloadActive = false
+                updateCloseButton()
+                keepAwake(false)
             }
             finishTracking()
             if readyForPreparation { showRestorePreparation = true }
@@ -582,6 +620,9 @@ final class AppModel: ObservableObject {
                 inspected = existing
                 completedDownload = existing.url
                 reused = true
+            } else if !preparingCatalogRestore, try await FirmwareLibrary.existingArchive(for: release, in: directory) != nil {
+                finishArchive(release, reused: true)
+                return
             } else {
                 try Task.checkCancellation()
                 isCheckingExistingFirmware = false
@@ -595,6 +636,7 @@ final class AppModel: ObservableObject {
                         Task { @MainActor [weak self] in
                             guard let self, self.downloadID == id else { return }
                             self.isDownloadPaused = false
+                            self.keepAwake(true)
                             self.isInspecting = true
                             if !self.isCancellingFirmware { self.downloadPhase = L("Vérification de l’IPSW") }
                         }
@@ -611,6 +653,10 @@ final class AppModel: ObservableObject {
                 downloadPhase = L("Vérification du manifeste et du SHA-256")
                 track(.firmwareInspection, phase: downloadPhase)
                 isInspecting = true
+                if !preparingCatalogRestore, try await FirmwareLibrary.isArchiveOnly(url, release: release) {
+                    finishArchive(release, reused: false)
+                    return
+                }
                 inspected = try await service.inspectIPSW(at: url)
                 reused = false
             }
@@ -641,10 +687,20 @@ final class AppModel: ObservableObject {
                 addActivity(L("Téléchargement annulé"), L("Aucune restauration lancée."), symbol: "xmark.circle")
             } else {
                 downloadPhase = completedDownload == nil ? L("Le téléchargement n’a pas abouti") : L("L’IPSW n’a pas pu être validé")
-                reportFailure(error)
+                reportFailure(error, operation: .firmwareDownload)
                 addActivity(completedDownload == nil ? L("Échec du téléchargement") : L("Validation du firmware interrompue"), UserFacingError.presentation(for: error, operation: .firmwareDownload).message, symbol: "exclamationmark.triangle")
             }
         }
+    }
+
+    /// Les IPSW des premiers iPhone n’ont pas de manifeste : le fichier est conservé, sans être proposé à la restauration.
+    private func finishArchive(_ release: FirmwareRelease, reused: Bool) {
+        downloadPhase = reused ? L("IPSW local vérifié et réutilisé") : L("IPSW téléchargé et vérifié")
+        downloadFraction = 1
+        let message = L("Cette ancienne version est enregistrée et son empreinte est vérifiée. iTelier peut la conserver, mais pas la restaurer.")
+        alert = message
+        alertTitle = L("IPSW archivé")
+        addActivity(L("IPSW archivé"), "\(release.identifier) · \(release.displayVersion) (\(release.buildID)). " + message, symbol: "archivebox")
     }
 
     func beginRestore() async {
@@ -786,6 +842,6 @@ final class AppModel: ObservableObject {
             let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: url, options: .atomic)
             addActivity(L("Rapport exporté"), revealIdentifiers ? L("L’export inclut les identifiants affichés.") : L("Les identifiants sont masqués dans l’export."), symbol: "square.and.arrow.up")
-        } catch { reportFailure(error) }
+        } catch { reportFailure(error, operation: .idle) }
     }
 }

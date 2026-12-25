@@ -248,7 +248,7 @@ struct FirmwareBrowserView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("\(DeviceFamily(identifier: release.identifier).systemName) \(release.displayVersion)")
                         .font(.system(size: 18, weight: .light)).foregroundStyle(Palette.ink)
-                    Text("\(release.isBeta ? "Bêta · " : "")Build \(release.buildID) · \(release.releaseDate.map { $0.uiFormatted(date: .abbreviated, time: .omitted) } ?? "Date non publiée")")
+                    Text("\(release.isBeta ? L("Bêta") + " · " : "")Build \(release.buildID) · \(release.releaseDate.map { $0.uiFormatted(date: .abbreviated, time: .omitted) } ?? L("Date non publiée"))")
                         .font(.system(size: 11)).foregroundStyle(Palette.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)

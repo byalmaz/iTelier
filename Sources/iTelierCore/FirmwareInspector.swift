@@ -49,6 +49,14 @@ enum FirmwareInspector {
                             eraseHardwareModels: manifest.eraseHardwareModels, updateVariants: manifest.updateVariants)
     }
 
+    /// Les IPSW des tout premiers iPhone n’ont pas de manifeste. Le code 11 d’unzip signifie
+    /// « membre introuvable » ; une archive endommagée renvoie un autre code.
+    static func lacksManifest(_ url: URL, runner: ProcessRunner) async throws -> Bool {
+        _ = try FileFingerprint.read(url)
+        return try await runner.run(executable: "/usr/bin/unzip", arguments: ["-p", url.path, "BuildManifest.plist"],
+                                    timeout: 30, outputLimit: manifestLimit).exitCode == 11
+    }
+
     /// Streaming avoids loading a multi-gigabyte IPSW into memory. Cancellation is checked per MiB.
     static func sha256(_ url: URL) async throws -> String {
         try await digest(url, using: SHA256())

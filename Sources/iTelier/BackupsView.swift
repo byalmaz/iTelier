@@ -77,7 +77,7 @@ struct BackupsView: View {
             }
         }
         .task { await model.reloadBackups() }
-        .task(id: "\(model.selectedDeviceID ?? "none")-\(model.isBackupBusy)-\(model.isDemo)") { await model.readBackupEncryption() }
+        .task(id: "\(model.selectedDeviceID ?? "none")-\(model.isBackupBusy)-\(model.busy && !model.isReadingBackupEncryption)-\(model.isDemo)") { await model.readBackupEncryption() }
         .onDisappear { password = ""; repeatedPassword = "" }
         .onChange(of: model.selectedDeviceID) { _ in password = ""; repeatedPassword = "" }
     }
@@ -121,7 +121,7 @@ struct BackupsView: View {
                         .accessibilityHidden(model.isReadingBackupEncryption || model.backupEncryptionEnabled != true)
                 }
                 Button {
-                    model.startBackup(encrypted: encrypt, password: password)
+                    model.startBackup(encrypted: encrypt, password: model.backupEncryptionEnabled == true ? "" : password)
                     password = ""; repeatedPassword = ""
                 } label: { Label(L("Sauvegarder maintenant"), systemImage: "externaldrive.badge.plus").frame(maxWidth: .infinity) }
                     .buttonStyle(PrimaryButtonStyle())

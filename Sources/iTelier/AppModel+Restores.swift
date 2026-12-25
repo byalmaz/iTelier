@@ -38,16 +38,22 @@ extension AppModel {
         catch { safetyStorageError = UserFacingError.presentation(for: error).message; return false }
     }
 
+    /// Fermer la dernière fenêtre quitte l’app : le bouton reste inactif pendant une opération ou un téléchargement.
+    func updateCloseButton() {
+        let enabled = !isRestoring && !isBackupBusy && !isDownloadingFirmware
+        NSApp.windows.forEach { $0.standardWindowButton(.closeButton)?.isEnabled = enabled }
+    }
+
     func updateRestoreSummary() {
         let active = activeRestoreSessions
         isRestoring = !active.isEmpty
         AppDelegate.restorationActive = isRestoring
-        NSApp.windows.forEach { $0.standardWindowButton(.closeButton)?.isEnabled = !isRestoring && !isBackupBusy }
+        updateCloseButton()
         restorePhase = active.first?.phase ?? restoreSessions.first?.phase ?? L("Prêt à préparer la restauration")
         // Les pourcentages décrivent des phases distinctes : une moyenne serait trompeuse.
         restoreProgress = active.count == 1 ? active.first?.snapshot.progress : nil
         activeRestoreMode = active.count == 1 ? active.first?.snapshot.target?.mode : nil
-        restorationComplete = !isRestoring && restoreSessions.first?.snapshot.completion == .confirmed
+        restorationComplete = !isRestoring && restoreSessions.first?.snapshot.recentlyConfirmed() == true
         restorationFailed = !isRestoring && restoreSessions.contains(where: \.needsReview)
         if let selected = restoreSessions.first(where: { session in device.map { session.snapshot.target?.matches($0) == true } == true }) {
             logs = selected.snapshot.log
@@ -58,7 +64,7 @@ extension AppModel {
                       systemDeclaration: RestoreSystemDeclaration? = nil, acknowledgedDeclaredSystem: Bool = false) async {
         let directory: URL
         do { directory = try RestoreHost.prepare(target: RestoreTarget(device: device, firmware: firmware, mode: mode)) }
-        catch { reportFailure(error); return }
+        catch { reportFailure(error, operation: .restoration); return }
         guard let snapshot = RestoreHost.read(directory) else { safetyStorageError = L("Le suivi de cette restauration est inaccessible."); return }
         var session = RestoreSession(directory: directory, snapshot: snapshot, isActive: true)
         guard trackRestore(session) else { try? RestoreHost.recordPreparationFailure(directory); return }
@@ -92,7 +98,7 @@ extension AppModel {
             session.snapshot.log.append(String(error.localizedDescription.prefix(1000)))
             session.isActive = false
             _ = trackRestore(session)
-            reportFailure(error)
+            reportFailure(error, operation: .restoration)
             addActivity(L("Échec de restauration"), "\(device.name) · \(UserFacingError.presentation(for: error, operation: .restoration).message)", symbol: "exclamationmark.triangle")
         }
         if let index = restoreSessions.firstIndex(where: { $0.id == session.id }) { restoreSessions[index] = session }
@@ -125,9 +131,11 @@ extension AppModel {
     func resumeRestoreObservation() {
         guard restoreObservation == nil else { return }
         let entries = RestoreHost.sessions()
+        // Une seule lecture : la restauration d’un autre appareil ne doit pas réactiver un ancien suivi sans cible.
+        let legacyMayRun = RestoreHost.legacyWorkerMayRun
         for entry in entries where !restoreSessions.contains(where: { $0.id == entry.snapshot.sessionID }) {
             let active = RestoreHost.isSessionRunning(entry.directory)
-                || (entry.snapshot.target == nil && !entry.snapshot.finished && RestoreHost.isRunning)
+                || (entry.snapshot.target == nil && !entry.snapshot.finished && legacyMayRun)
             // Une ancienne session sans identité, déjà vérifiée dans l’ancienne
             // interface, ne doit pas redevenir bloquante après une opération récente.
             let resolvedLegacy = entry.snapshot.target == nil && entry.snapshot.finished && !active
@@ -152,12 +160,14 @@ extension AppModel {
         restoreObservation = Task { [weak self] in
             defer { self?.restoreObservation = nil }
             while let self, !Task.isCancelled, !self.activeRestoreSessions.isEmpty {
+                let legacyMayRun = self.hasUnidentifiedRestore && RestoreHost.legacyWorkerMayRun
                 for index in self.restoreSessions.indices where self.restoreSessions[index].isActive {
                     let directory = self.restoreSessions[index].directory
+                    // Le verrou d’abord : l’état final est écrit avant sa libération.
+                    let sessionRunning = RestoreHost.isSessionRunning(directory)
                     if let state = RestoreHost.read(directory) { self.restoreSessions[index].snapshot = state }
                     let state = self.restoreSessions[index].snapshot
-                    let running = RestoreHost.isSessionRunning(directory)
-                        || (state.target == nil && !state.finished && RestoreHost.isRunning)
+                    let running = sessionRunning || (state.target == nil && !state.finished && legacyMayRun)
                     if state.finished || (!running && !self.restoreExecutions.contains(state.sessionID) && Date().timeIntervalSince(state.updatedAt) > 15) { self.restoreSessions[index].isActive = false }
                 }
                 self.updateRestoreSummary()

@@ -6,7 +6,6 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case dark, light, system
     var id: String { rawValue }
     var title: String { switch self { case .dark: return L("Sombre"); case .light: return L("Clair"); case .system: return L("Système") } }
-    var colorScheme: ColorScheme? { switch self { case .dark: return .dark; case .light: return .light; case .system: return nil } }
 }
 /// Ordre d’affichage : français (langue source), anglais, puis les langues les plus parlées au monde.
 enum AppLanguage: String, CaseIterable, Identifiable {

@@ -66,7 +66,7 @@ struct DeviceInformationView: View {
                 }
                 Spacer()
                 Button(L("Actualiser")) { Task { await model.refreshDeviceInformation(target, batteryDetails: true) } }
-                    .buttonStyle(QuietButtonStyle()).disabled(model.busy || !connected || device.mode != .normal)
+                    .buttonStyle(QuietButtonStyle()).disabled(model.usbBusy || !connected || device.mode != .normal)
             }
         }.padding(26).frame(width: 940, height: 680).foregroundStyle(Palette.ink).background(Palette.canvas)
             // Battery details (GasGauge, AppleSmartBattery) feed the health shown on the battery card.
@@ -202,7 +202,7 @@ struct DeviceInformationView: View {
                                 .foregroundStyle(information?.metrics.healthIsDegraded == true ? Palette.amber
                                                  : information?.metrics.healthIsDegraded == false ? Palette.mint : Palette.secondary)
                             if let cycles = information?.metrics.cycles {
-                                Text(L("\(cycles) cycles")).font(.system(size: 11)).foregroundStyle(Palette.secondary)
+                                Text(AppLocalization.counted(cycles, one: "\(cycles) cycle", other: "\(cycles) cycles")).font(.system(size: 11)).foregroundStyle(Palette.secondary)
                             }
                             HStack(spacing: 5) {
                                 BatteryGauge(percent: information?.batteryPercent, charging: information?.isCharging == true)

@@ -47,8 +47,9 @@ extension AppModel {
         if let active = activeRestoreSessions.first { _ = trackRestore(active); return }
         do { try safetyJournal?.completeOperation() } catch { safetyStorageError = UserFacingError.presentation(for: error).message }
     }
-    func reportFailure(_ error: Error) {
-        let presentation = UserFacingError.presentation(for: error, operation: supportContext.operation)
+    /// `operation` précise l’action en échec quand une autre opération est active en même temps.
+    func reportFailure(_ error: Error, operation: TrackedOperation? = nil) {
+        let presentation = UserFacingError.presentation(for: error, operation: operation ?? supportContext.operation)
         alert = presentation.message
         alertTitle = presentation.title
         var code = (error as NSError).code
@@ -63,7 +64,7 @@ extension AppModel {
         case FirmwareTransferError.httpStatus(let status): category = "httpStatus"; code = status
         case FirmwareTransferError.checksumMismatch: category = "firmwareChecksum"
         case FirmwareTransferError.incompleteDownload: category = "incompleteDownload"
-        case FirmwareTransferError.insufficientSpace: category = "insufficientSpace"
+        case FirmwareTransferError.insufficientSpace, FirmwareTransferError.insufficientSystemSpace: category = "insufficientSpace"
         case is FirmwareTransferError: category = "firmwareTransfer"
         case is URLError: category = "network"
         default: category = "application"
@@ -88,10 +89,15 @@ extension AppModel {
         panel.begin { [weak self] response in
             guard response == .OK, let self, let url = panel.url else { return }
             do { try Data(self.supportReportText.utf8).write(to: url, options: .atomic) }
-            catch { self.reportFailure(error) }
+            catch { self.reportFailure(error, operation: .idle) }
         }
     }
     func copySupportReport() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(supportReportText, forType: .string) }
+    /// Ouvre un ticket prérempli dans le navigateur. Rien n’est publié avant la validation sur GitHub.
+    func openGitHubIssue() {
+        guard let url = supportIncident?.githubIssueURL(description: supportDescription) else { return }
+        NSWorkspace.shared.open(url)
+    }
     func chooseDownloadDirectory() {
         guard !busy else { return }
         let panel = NSOpenPanel(); panel.title = L("Dossier de téléchargement des IPSW")
@@ -107,7 +113,7 @@ extension AppModel {
     func revealDownloadDirectory() {
         let url = URL(fileURLWithPath: downloadDirectoryPath, isDirectory: true)
         do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true); NSWorkspace.shared.open(url) }
-        catch { reportFailure(error) }
+        catch { reportFailure(error, operation: .idle) }
     }
 
     func recheckAfterInterruption() async {

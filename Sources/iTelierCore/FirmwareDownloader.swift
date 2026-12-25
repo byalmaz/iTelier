@@ -76,16 +76,19 @@ public struct FirmwareDownloader: Sendable {
         guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw FirmwareTransferError.invalidDestination
         }
-        let volume = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-        // Some mounted filesystems report important-usage capacity as zero despite available space.
-        let capacity = volume?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
-            ?? volume?.volumeAvailableCapacity.map(Int64.init)
-        if let capacity, capacity >= 0, capacity < firmware.fileSize { throw FirmwareTransferError.insufficientSpace }
+        // URLSession reçoit d’abord le fichier dans le dossier temporaire du disque interne.
+        let destination = Self.volume(directory), temporary = Self.volume(FileManager.default.temporaryDirectory)
+        let sameVolume = destination.identifier.flatMap { id in temporary.identifier.map { id.isEqual($0) } } ?? true
+        try Self.requireSpace(firmware.fileSize, destination: destination.capacity, temporary: sameVolume ? nil : temporary.capacity)
+        Self.removeOrphans(in: directory)
         // A unique hidden staging directory on the destination volume allows an atomic final rename.
         let staging = directory.appendingPathComponent(".itelier-download-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: staging) }
+        // Tenu pendant tout le transfert. Un volume sans verrous reste utilisable, sans purge automatique.
+        let stagingLock = try? HostLock(root: staging, acquire: true)
+        defer { withExtendedLifetime(stagingLock) {} }
         let stageURL = staging.appendingPathComponent("firmware.ipsw")
         let delegate = FirmwareDownloadDelegate(stageURL: stageURL, expectedSize: firmware.fileSize, control: control, onProgress: onProgress)
         let configuration = configurationFactory()
@@ -119,6 +122,35 @@ public struct FirmwareDownloader: Sendable {
         try Task.checkCancellation()
         return try Self.commit(stageURL: stageURL, directory: directory, suggestedName: firmware.url.lastPathComponent)
     }
+    private static func volume(_ url: URL) -> (identifier: NSObjectProtocol?, capacity: Int64?) {
+        let values = try? url.resourceValues(forKeys: [.volumeIdentifierKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // Some mounted filesystems report important-usage capacity as zero despite available space.
+        let capacity = values?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil }
+            ?? values?.volumeAvailableCapacity.map(Int64.init)
+        return (values?.volumeIdentifier, capacity)
+    }
+
+    /// Une capacité inconnue ne bloque pas. `temporary` est nil quand les deux dossiers partagent un volume.
+    static func requireSpace(_ size: Int64, destination: Int64?, temporary: Int64?) throws {
+        if let destination, destination >= 0, destination < size { throw FirmwareTransferError.insufficientSpace }
+        if let temporary, temporary >= 0, temporary < size { throw FirmwareTransferError.insufficientSystemSpace }
+    }
+
+    /// Supprime les dossiers de travail laissés par une fermeture forcée. Seuls nos vrais dossiers dont
+    /// le verrou existe et est libre sont concernés ; jamais un lien ni un fichier IPSW terminé.
+    static func removeOrphans(in directory: URL) {
+        let manager = FileManager.default, prefix = ".itelier-download-"
+        for name in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] {
+            guard name.hasPrefix(prefix), UUID(uuidString: String(name.dropFirst(prefix.count))) != nil else { continue }
+            let folder = directory.appendingPathComponent(name, isDirectory: true)
+            let lockFile = folder.appendingPathComponent("engine.lock")
+            guard (try? manager.attributesOfItem(atPath: folder.path))?[.type] as? FileAttributeType == .typeDirectory,
+                  (try? manager.attributesOfItem(atPath: lockFile.path))?[.type] as? FileAttributeType == .typeRegular,
+                  let lock = try? HostLock(root: folder, acquire: true) else { continue }
+            withExtendedLifetime(lock) { try? manager.removeItem(at: folder) }
+        }
+    }
+
     static func validateSize(at url: URL, expected: Int64) throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular,

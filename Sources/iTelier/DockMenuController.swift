@@ -14,7 +14,7 @@ final class DockMenuController: NSObject {
         } else {
             for device in model.devices {
                 let title = "\(device.name) · \(device.family.systemName) \(device.osVersion ?? "—")"
-                let item = add(title, to: menu, action: #selector(selectDevice(_:)), enabled: !model.isBackupBusy && !model.isRefreshing)
+                let item = add(title, to: menu, action: #selector(selectDevice(_:)), enabled: model.canSelectDevice)
                 item.representedObject = device.id
                 item.state = device.id == model.selectedDeviceID ? .on : .off
                 item.image = NSImage(systemSymbolName: device.symbolName, accessibilityDescription: nil)

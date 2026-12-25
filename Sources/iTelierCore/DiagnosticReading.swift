@@ -52,10 +52,10 @@ struct DiagnosticReading: Sendable {
     static func failure(id: String, title: String, error: Error) -> Self {
         let detail: String
         switch error {
-        case DeviceServiceError.timedOut: detail = "Délai de lecture dépassé. Vérifiez le câble, déverrouillez l’appareil et relancez le Check."
-        case DeviceServiceError.missingTool: detail = "L’outil de lecture est absent du bundle. Réinstallez iTelier."
-        case DeviceServiceError.commandFailed(_, let code, _): detail = "La commande de lecture a échoué (code \(code)). Vérifiez la connexion et l’autorisation Faire confiance."
-        case DeviceServiceError.outputTooLarge: detail = "La réponse dépasse la limite de lecture autorisée."
+        case DeviceServiceError.timedOut: detail = L("Délai de lecture dépassé. Vérifiez le câble, déverrouillez l’appareil et relancez le Check.")
+        case DeviceServiceError.missingTool: detail = L("L’outil de lecture est absent du bundle. Réinstallez iTelier.")
+        case DeviceServiceError.commandFailed(_, let code, _): detail = L("La commande de lecture a échoué (code \(code)). Vérifiez la connexion et l’autorisation Faire confiance.")
+        case DeviceServiceError.outputTooLarge: detail = L("La réponse dépasse la limite de lecture autorisée.")
         default: detail = L("La réponse de cette source n’a pas pu être interprétée. Relancez le Check.")
         }
         return Self(id: id, title: title, values: [:], status: .readFailed, detail: detail)

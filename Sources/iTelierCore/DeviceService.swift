@@ -8,11 +8,11 @@ public struct DeviceService: Sendable {
         ToolResolver.names.map { ToolStatus(id: $0, name: $0, path: ToolResolver.resolve($0)) }
     }
 
-    public func discover(excludingRestoreECIDs: Set<String> = []) async throws -> [DeviceSnapshot] {
+    public func discover(excludingRestoreECIDs: Set<String> = [], knownIDs: Set<String> = []) async throws -> [DeviceSnapshot] {
         var devices: [DeviceSnapshot] = []
         var readFailure: Error?
         let activeIDs = Set(RestoreHost.sessions().compactMap { entry -> String? in
-            guard let target = entry.snapshot.target, excludingRestoreECIDs.contains(target.ecid) else { return nil }
+            guard !entry.snapshot.finished, let target = entry.snapshot.target, excludingRestoreECIDs.contains(target.ecid) else { return nil }
             return target.deviceID
         })
         if let tool = ToolResolver.resolve("idevice_id") {
@@ -22,7 +22,8 @@ public struct DeviceService: Sendable {
                 try Task.checkCancellation()
                 do {
                     // Une cible active n’est jamais interrogée pour le Check ou le fond.
-                    if activeIDs.contains(id) { continue }
+                    if DeviceParser.mayBeRestoring(udid: id, activeECIDs: excludingRestoreECIDs,
+                                                   activeIDs: activeIDs, knownIDs: knownIDs) { continue }
                     let device = try await readNormalDevice(id: id)
                     if !excludingRestoreECIDs.contains(device.ecid ?? "") { devices.append(device) }
                 }
@@ -130,7 +131,7 @@ public struct DeviceService: Sendable {
         var readings: [DiagnosticReading] = []
         let requests: [(String, String, String, [String])] = [
             ("battery", L("Domaine batterie"), "ideviceinfo", ["-q", "com.apple.mobile.battery", "-x"]),
-            ("disk", "Stockage", "ideviceinfo", ["-q", "com.apple.disk_usage", "-x"]),
+            ("disk", L("Stockage"), "ideviceinfo", ["-q", "com.apple.disk_usage", "-x"]),
             ("gauge", "GasGauge", "idevicediagnostics", ["diagnostics", "GasGauge"]),
             ("registry", "IORegistry · AppleSmartBattery", "idevicediagnostics", ["ioregentry", "AppleSmartBattery"]),
             ("product", "IORegistry · product", "idevicediagnostics", ["ioregentry", "product"]),
@@ -193,7 +194,7 @@ public struct DeviceService: Sendable {
         }
         onEvent(.phase(L("Vérification de l’appareil connecté")))
         var candidates: [DeviceSnapshot]
-        do { candidates = try await discover(excludingRestoreECIDs: RestoreHost.activeECIDs.subtracting([ecid])) }
+        do { candidates = try await discover(excludingRestoreECIDs: RestoreHost.activeECIDs.subtracting([ecid]), knownIDs: [device.id]) }
         catch is CancellationError { throw CancellationError() }
         catch { candidates = [] }
         // Normal and Recovery devices can coexist, and a selected device may have changed modes.
@@ -241,13 +242,14 @@ public struct DeviceService: Sendable {
         try RestoreHost.launch(arguments: arguments, firmwareSHA256: approval.firmwareSHA256, directory: workDirectory,
                                target: RestoreTarget(device: device, firmware: verified, mode: approval.mode))
         let result = try await RestoreHost.wait(directory: workDirectory, onEvent: onEvent)
+        let snapshot = RestoreHost.read(workDirectory)
+        let unconfirmed = DeviceServiceError.unsafeRestore(L("Le moteur n’a pas confirmé la fin de l’installation. Gardez l’appareil connecté et vérifiez son état avant une nouvelle tentative."))
+        if let snapshot, snapshot.finished, snapshot.completion == .unconfirmed { throw unconfirmed }
         guard result.exitCode == 0 else {
             let detail = String(decoding: result.stderr.isEmpty ? result.stdout : result.stderr, as: UTF8.self)
             throw DeviceServiceError.commandFailed("idevicerestore", result.exitCode, String(detail.suffix(2_000)))
         }
-        guard let snapshot = RestoreHost.read(workDirectory), snapshot.completion == .confirmed else {
-            throw DeviceServiceError.unsafeRestore(L("Le moteur n’a pas confirmé la fin de l’installation. Gardez l’appareil connecté et vérifiez son état avant une nouvelle tentative."))
-        }
+        guard snapshot?.completion == .confirmed else { throw unconfirmed }
         onEvent(.finished)
     }
 

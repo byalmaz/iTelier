@@ -49,6 +49,21 @@ enum DeviceParser {
         return String(value)
     }
 
+    /// Les UDID récents contiennent l’ECID ; les anciens (40 caractères hexadécimaux) ne le révèlent pas.
+    static func ecid(fromUDID id: String) -> String? {
+        guard id.range(of: "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}$", options: .regularExpression) != nil else { return nil }
+        return normalizedECID("0x" + id.suffix(16))
+    }
+
+    /// Décide, sans aucune lecture USB, si un UDID peut appartenir à un appareil en cours d’écriture.
+    /// Une restauration lancée depuis la récupération n’enregistre que « ecid-… » : un ancien UDID
+    /// inconnu reste alors écarté jusqu’à la fin de l’opération.
+    static func mayBeRestoring(udid id: String, activeECIDs: Set<String>, activeIDs: Set<String>, knownIDs: Set<String>) -> Bool {
+        if activeIDs.contains(id) { return true }
+        if let ecid = ecid(fromUDID: id) { return activeECIDs.contains(ecid) }
+        return activeIDs.contains { $0.hasPrefix("ecid-") } && !knownIDs.contains(id)
+    }
+
     static func validUDID(_ text: String) -> Bool {
         text.range(of: "^[A-Za-z0-9-]{6,128}$", options: .regularExpression) != nil
     }
@@ -197,7 +212,13 @@ enum RestoreValidator {
     /// Reject unknown versions and downgrades, including beta-to-older-beta on the same OS version.
     static func canUpdate(fromVersion current: String, build currentBuild: String, toVersion target: String, build targetBuild: String) -> Bool {
         guard [current, target].allSatisfy({ $0.range(of: "^[0-9]+(?:\\.[0-9]+)*$", options: .regularExpression) != nil }) else { return false }
-        let comparison = target.compare(current, options: .numeric)
+        // « 26 » et « 26.0 » désignent la même version : le build doit alors les départager.
+        func canonical(_ version: String) -> String {
+            var version = version
+            while version.hasSuffix(".0") { version.removeLast(2) }
+            return version
+        }
+        let comparison = canonical(target).compare(canonical(current), options: .numeric)
         if comparison != .orderedSame { return comparison == .orderedDescending }
         let pattern = "^[0-9]+[A-Z][0-9]+[a-z]?$"
         guard [currentBuild, targetBuild].allSatisfy({ $0.range(of: pattern, options: .regularExpression) != nil }) else { return false }

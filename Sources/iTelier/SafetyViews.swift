@@ -131,11 +131,15 @@ struct SupportReportView: View {
             }.frame(height: 205).background(Palette.deep.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
             Text(L("Relisez aussi votre description avant de partager. « Envoyer » ouvre le partage macOS : vous choisissez le destinataire et validez l’envoi."))
                 .font(.system(size: 11)).foregroundStyle(Palette.secondary)
+            Text(L("Le signalement GitHub est public. Votre navigateur ouvre un ticket prérempli : rien n’est envoyé avant votre validation. Un compte GitHub est nécessaire."))
+                .font(.system(size: 11)).foregroundStyle(Palette.amber)
             HStack {
                 Button(L("Copier")) { model.copySupportReport() }.buttonStyle(QuietButtonStyle())
                 Button(L("Exporter…")) { model.exportSupportReport() }.buttonStyle(QuietButtonStyle())
                 Spacer()
                 ShareLink(item: model.supportReportText) { Label(L("Envoyer…"), systemImage: "square.and.arrow.up") }
+                    .buttonStyle(QuietButtonStyle())
+                Button { model.openGitHubIssue() } label: { Label(L("Signaler sur GitHub…"), systemImage: "exclamationmark.bubble") }
                     .buttonStyle(PrimaryButtonStyle())
             }
         }.padding(28).frame(width: 610).foregroundStyle(Palette.ink).background(Palette.canvas)

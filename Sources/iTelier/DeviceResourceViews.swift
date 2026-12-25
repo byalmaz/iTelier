@@ -145,7 +145,7 @@ struct StorageDetailView: View {
                     Text(L("Lecture des catégories et de la mémoire…")).font(.system(size: 11)).foregroundStyle(Palette.secondary)
                 }
                 Button(L("Actualiser")) { Task { await model.refreshDeviceInformation(target, storageDetails: true) } }
-                    .buttonStyle(QuietButtonStyle()).disabled(model.busy || !model.devices.contains { $0.id == target.id } || target.mode != .normal)
+                    .buttonStyle(QuietButtonStyle()).disabled(model.usbBusy || !model.devices.contains { $0.id == target.id } || target.mode != .normal)
             }
             if let error = model.deviceInformationError { Text(error).font(.system(size: 10)).foregroundStyle(Palette.amber) }
         }.padding(26).frame(width: 900, height: 680).foregroundStyle(Palette.ink).background(Palette.canvas)

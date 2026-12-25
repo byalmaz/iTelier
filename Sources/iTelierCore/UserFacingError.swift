@@ -73,6 +73,11 @@ public struct UserFacingError: Sendable {
                         message: L("Vérifiez la connexion Internet du Mac et réessayez un peu plus tard. Gardez l’appareil connecté et vérifiez son état dans iTelier avant un nouvel essai."),
                         diagnosticCategory: "appleSigningUnavailable")
         }
+        if restoration && containsAny(text, ["unable to send data to asr", "unable to send payload to asr", "unable to send filesystem"]) {
+            return Self(title: L("L’installation a été interrompue"),
+                        message: L("La liaison avec l’appareil a été perdue pendant l’envoi du système. Branchez-le directement sur le Mac, sans hub USB et avec un autre câble si possible, puis vérifiez son état dans iTelier avant un nouvel essai."),
+                        diagnosticCategory: "restoreTransferInterrupted")
+        }
         if containsAny(text, ["pairingdialogresponsepending", "userdeniedpairing", "invalidhostid", "not paired", "pairing failed"])
             || (text.contains("trust dialog") && containsAny(text, ["pending", "denied", "required", "failed"])) {
             return Self(title: L("Autorisez la connexion à ce Mac"),
@@ -101,6 +106,10 @@ public struct UserFacingError: Sendable {
     private static func transferFailure(_ error: FirmwareTransferError) -> Self {
         switch error {
         case .insufficientSpace: return insufficientSpace()
+        case .insufficientSystemSpace:
+            return Self(title: L("Il n’y a pas assez d’espace sur le Mac"),
+                        message: L("Le téléchargement passe d’abord par le disque interne du Mac. Libérez de l’espace sur ce disque, puis réessayez : changer de dossier ne suffit pas."),
+                        diagnosticCategory: "insufficientSpace")
         case .invalidDestination:
             return folderUnavailable()
         case .incompleteDownload, .checksumMismatch:

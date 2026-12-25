@@ -31,11 +31,23 @@ public struct FaceIDTest: Sendable {
         "iPhone12,8", "iPhone14,6", "iPhone19,4"
     ]
 
-    /// Capteur lu par le Check (pilote AppleMesa) ; à défaut, déduit des iPhone à Touch ID connus.
+    /// iPad à Touch ID connus. Un modèle absent garde Face ID par défaut, corrigé par la lecture du pilote.
+    static let touchIDiPads: Set<String> = [
+        "iPad4,7", "iPad4,8", "iPad4,9", "iPad5,1", "iPad5,2", "iPad5,3", "iPad5,4",
+        "iPad6,3", "iPad6,4", "iPad6,7", "iPad6,8", "iPad6,11", "iPad6,12",
+        "iPad7,1", "iPad7,2", "iPad7,3", "iPad7,4", "iPad7,5", "iPad7,6", "iPad7,11", "iPad7,12",
+        "iPad11,1", "iPad11,2", "iPad11,3", "iPad11,4", "iPad11,6", "iPad11,7", "iPad12,1", "iPad12,2",
+        "iPad13,1", "iPad13,2", "iPad13,16", "iPad13,17", "iPad13,18", "iPad13,19",
+        "iPad14,1", "iPad14,2", "iPad14,8", "iPad14,9", "iPad14,10", "iPad14,11",
+        "iPad15,3", "iPad15,4", "iPad15,5", "iPad15,6", "iPad15,7", "iPad15,8", "iPad16,1", "iPad16,2",
+        "iPad16,8", "iPad16,9", "iPad16,10", "iPad16,11"
+    ]
+
+    /// Capteur lu par le Check (pilote AppleMesa) ; à défaut, déduit des modèles à Touch ID connus.
     public static func sensor(for device: DeviceSnapshot, report: DiagnosticReport?) -> BiometricSensor {
         if let report, report.device.id == device.id,
            report.items.contains(where: { $0.id == "biometric-sensor" && $0.actual == "Touch ID" }) { return .touchID }
-        return touchIDiPhones.contains(device.productType) ? .touchID : .faceID
+        return touchIDiPhones.union(touchIDiPads).contains(device.productType) ? .touchID : .faceID
     }
 
     public init(report: DiagnosticReport) {

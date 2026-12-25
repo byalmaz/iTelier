@@ -2,6 +2,8 @@ name: macOS build
 
 on:
   push:
+    # Un tag désigne un commit déjà compilé sur sa branche.
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 

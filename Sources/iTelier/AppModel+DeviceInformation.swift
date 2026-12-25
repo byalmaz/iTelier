@@ -4,7 +4,6 @@ import Foundation
 extension AppModel {
     func refreshDeviceInformation(_ target: DeviceSnapshot, batteryDetails: Bool = false, storageDetails: Bool = false) async {
         deviceInformationError = nil
-        guard !busy else { return }
         if isDemo {
             deviceInformation = DeviceInformation(device: target,
                 battery: ["BatteryCurrentCapacity": "62", "BatteryIsCharging": "true"],
@@ -14,6 +13,14 @@ extension AppModel {
             return
         }
         guard target.mode == .normal else { deviceInformation = DeviceInformation(device: target); return }
+        // Trop longues pour une attente silencieuse. Une lecture courte, elle, est simplement attendue.
+        guard !isRestoring, !isBackupBusy else {
+            deviceInformationError = L("Une opération est en cours sur l’appareil. Actualisez les informations lorsqu’elle sera terminée.")
+            return
+        }
+        while usbBusy {
+            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
+        }
         isReadingDeviceInformation = true
         defer { isReadingDeviceInformation = false }
         do {

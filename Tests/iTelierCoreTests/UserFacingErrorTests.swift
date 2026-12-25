@@ -106,6 +106,14 @@ final class UserFacingErrorTests: XCTestCase {
         }
     }
 
+    func testLostConnectionDuringTheSystemTransferSuggestsTheCableAndPort() {
+        let output = "Unable to send data to ASR. Sent 0 of 131072 bytes.\nUnable to send filesystem payload chunk, retrying...\nUnable to send payload to ASR\nUnable to send filesystem\nUnable to restore device"
+        let value = UserFacingError.presentation(for: DeviceServiceError.commandFailed("idevicerestore", 1, output))
+        XCTAssertEqual(value.diagnosticCategory, "restoreTransferInterrupted")
+        assertNoPrivateOutput(value)
+        XCTAssertFalse(value.message.contains("ASR"))
+    }
+
     func testFinalPreparationFailureTakesPriorityOverEarlierPairingInstructions() {
         let value = UserFacingError.presentation(for: DeviceServiceError.commandFailed("idevicerestore", 1,
             "PairingDialogResponsePending\nPlease enter your passcode\nReceived SHSH blobs\nFailed to enter recovery mode"))

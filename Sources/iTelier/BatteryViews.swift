@@ -123,7 +123,7 @@ struct BatteryFigures {
         guard let full = measure(metrics.fullCapacity, "mAh"), let design = measure(metrics.designCapacity, "mAh") else { return nil }
         return L("\(full) sur \(design) de conception")
     }
-    var cyclesSummary: String? { metrics.cycles.map { L("\($0) cycles de charge") } }
+    var cyclesSummary: String? { metrics.cycles.map { AppLocalization.counted($0, one: "\($0) cycle de charge", other: "\($0) cycles de charge") } }
 
     var capacityRows: [(String, String?)] {
         let ratio = percent(metrics.estimatedHealth)
@@ -249,7 +249,7 @@ struct BatteryDetailView: View {
         return info
     }
     private var connected: Bool { model.devices.contains { $0.id == target.id && $0.ecid == target.ecid } }
-    private var canRead: Bool { connected && target.mode == .normal && !model.busy }
+    private var canRead: Bool { connected && target.mode == .normal && !model.usbBusy }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {

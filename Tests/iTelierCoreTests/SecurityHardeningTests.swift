@@ -102,6 +102,60 @@ final class SecurityHardeningTests: XCTestCase {
         try assertNoSecret(in: session)
     }
 
+    func testEncryptionIsEnabledWhenTheDeviceHasNeverConfiguredIt() async throws {
+        let code = try await encryptedBackup(willEncrypt: "''", password: secret)
+        XCTAssertEqual(code, 0)
+    }
+
+    func testNewPasswordIsRefusedWhenAnotherOneIsAlreadyActive() async throws {
+        let refused = try await encryptedBackup(willEncrypt: "true", password: secret)
+        XCTAssertEqual(refused, 1)
+        let kept = try await encryptedBackup(willEncrypt: "true", password: "")
+        XCTAssertEqual(kept, 0)
+        let unreadable = try await encryptedBackup(willEncrypt: "peut-être", password: secret)
+        XCTAssertEqual(unreadable, 1)
+    }
+
+    func testBackupProgressFollowsTheWholeOperation() {
+        XCTAssertEqual(BackupHost.overallProgress("[==      ]   4% Finished"), 0.04)
+        XCTAssertEqual(BackupHost.overallProgress("[========] 100% Finished"), 1)
+        XCTAssertNil(BackupHost.overallProgress("[=====   ]  60% (3.0 MB/5.0 MB)"))
+        XCTAssertNil(BackupHost.overallProgress("[=====   ] 999% Finished"))
+    }
+
+    func testLargeApplicationMetadataDoesNotHideABackup() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent(deviceID)
+        try backupFixture(at: folder, encrypted: false)
+        let info: [String: Any] = ["Product Type": "iPhone14,2", "Product Version": "27.2", "Applications": Data(count: 20 * 1_024 * 1_024)]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: folder.appendingPathComponent("Info.plist"))
+        XCTAssertTrue(try LocalBackup.read(folder).complete)
+    }
+
+    /// Sauvegarde simulée : le faux moteur n’accepte l’activation que par l’entrée standard.
+    private func encryptedBackup(willEncrypt: String, password: String) async throws -> Int32 {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = root.appendingPathComponent("library")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        try backupFixture(at: library.appendingPathComponent(deviceID), encrypted: true)
+        try Data().write(to: library.appendingPathComponent("itelier-incomplete"))
+        let request = BackupRequest(operation: .backup, target: target(), directory: library, source: nil, fingerprint: nil, enableEncryption: true)
+        let session = try session(in: root, request: request)
+        let engine = try script(root, "engine", """
+            case " $* " in
+            *" -i encryption on "*) IFS= read -r first && [ "$first" = '\(secret)' ] || exit 1 ;;
+            *" backup --full "*) echo "Backup Successful." ;;
+            *) exit 1 ;;
+            esac
+            """)
+        let code = await BackupHost.runWorker(sessionPath: session.path, root: root, engine: engine,
+                                              infoTool: try infoTool(root, willEncrypt: willEncrypt), password: password)
+        try assertNoSecret(in: session)
+        return code
+    }
+
     func testIPSWNamesWithUnzipWildcardsAreRefused() throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }

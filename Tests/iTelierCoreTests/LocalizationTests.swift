@@ -62,6 +62,15 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    func testReadingErrorsFollowTheInterfaceLanguage() {
+        withLanguage("en") {
+            let failed = DiagnosticReading.failure(id: "battery", title: "Battery", error: DeviceServiceError.commandFailed("ideviceinfo", 255, ""))
+            XCTAssertFalse(failed.detail.contains("commande de lecture")); XCTAssertTrue(failed.detail.contains("255"))
+            let slow = DiagnosticReading.failure(id: "battery", title: "Battery", error: DeviceServiceError.timedOut("ideviceinfo"))
+            XCTAssertFalse(slow.detail.contains("Délai"))
+        }
+    }
+
     func testStoredLabelsFollowTheCurrentLanguage() {
         let source = "Revoir la visite guidée"
         for language in translated {

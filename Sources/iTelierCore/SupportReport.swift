@@ -65,6 +65,46 @@ public struct SupportReport: Codable, Identifiable, Sendable {
     }
 }
 
+public extension SupportReport {
+    static let issuesURL = "https://github.com/byalmaz/iTelier/issues/new"
+
+    /// Ticket GitHub prérempli : schéma filtré du rapport et description relue par l’utilisateur.
+    /// Le ticket est public ; ce qui ressemble à un identifiant est masqué dans le texte libre.
+    func githubIssueURL(description: String = "") -> URL? {
+        guard let data = try? json() else { return nil }
+        let report = String(decoding: data, as: UTF8.self)
+        var text = Self.redacted(String(description.prefix(4_000))).trimmingCharacters(in: .whitespacesAndNewlines)
+        while true {
+            var components = URLComponents(string: Self.issuesURL)
+            components?.queryItems = [
+                URLQueryItem(name: "title", value: "[iTelier \(appVersion)] \(errorCategory ?? kind.rawValue) · \(context.operation.rawValue)"),
+                URLQueryItem(name: "body", value: "### Description\n\n\(text)\n\n### iTelier\n\n```json\n\(report)\n```\n")
+            ]
+            // URLComponents laisse « + » intact, que GitHub lirait comme une espace.
+            let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            components?.percentEncodedQuery = query
+            guard let url = components?.url else { return nil }
+            // GitHub renvoie une erreur vers 7 000 octets : raccourcir seulement la description.
+            if url.absoluteString.utf8.count <= 6_000 || text.isEmpty { return url }
+            text = String(text.prefix(text.count * 3 / 4))
+        }
+    }
+
+    static func redacted(_ text: String) -> String {
+        let patterns = [
+            "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",            // adresse e-mail
+            "(?:/Users|/Volumes)/[^\\n\"»]*",                            // chemin local
+            "(?i)(?<![0-9a-z])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}(?![0-9a-z])", // adresse Wi-Fi ou Bluetooth
+            "(?i)(?<![0-9a-z])(?:[0-9a-f]{8}-[0-9a-f]{16}|[0-9a-f]{40})(?![0-9a-z])", // UDID récent ou ancien
+            "(?i)(?<![0-9a-z])0x[0-9a-f]{6,16}(?![0-9a-z])",             // ECID
+            "(?<![0-9])\\+?[0-9](?:[ .-]?[0-9]){8,21}(?![0-9])",         // IMEI, ECID décimal, téléphone, même espacés
+            // Numéro de série ou ECID nu : au moins un chiffre et une lettre, quelle que soit la casse.
+            "(?i)(?<![0-9a-z])(?!idevicebackup2)(?=[0-9a-z]*[0-9])(?=[0-9a-z]*[a-z])[0-9a-z]{10,}(?![0-9a-z])"
+        ]
+        return patterns.reduce(text) { $0.replacingOccurrences(of: $1, with: "[masqué]", options: .regularExpression) }
+    }
+}
+
 private struct SafetySession: Codable {
     let startedAt: Date
     var closedNormally: Bool

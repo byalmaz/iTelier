@@ -62,7 +62,10 @@ public struct CheckReference: Codable, Sendable {
         for row in rows {
             // Version 2 used French titles; version 3 exports stable IDs.
             let id = schema == 3 ? row["id"] as? String
-                : report.items.first(where: { $0.title == row["element"] as? String })?.id
+                : (row["element"] as? String).flatMap { element in
+                    (report.items.first { $0.title == element }
+                        ?? report.items.first { $0.title == AppLocalization.label(element) })?.id
+                }
             guard let id, comparableIDs.contains(id) else { continue }
             guard seen.insert(id).inserted else { throw ReferenceError.invalidFile }
             guard ["read", "verified"].contains(row["status"] as? String ?? ""),
@@ -114,7 +117,21 @@ public struct CheckReference: Codable, Sendable {
     private static func comparisonValue(_ value: String, id: String) -> String {
         if id == "ecid" { return DeviceParser.normalizedECID(value) ?? value }
         if ["wifi", "bluetooth", "hardware"].contains(id) { return value.lowercased() }
+        if id == "storage" { return storageNumber(value) ?? value }
         return value
+    }
+
+    /// « 255,87 Go », « 255.87 GB » et « ٢٥٥٫٨٧ » décrivent la même capacité : comparer le nombre seul.
+    private static func storageNumber(_ value: String) -> String? {
+        var number = ""
+        for character in value {
+            if let digit = character.wholeNumberValue, (0...9).contains(digit) { number += String(digit) }
+            else if number.isEmpty { continue }
+            else if [",", ".", "٫"].contains(character), !number.contains(".") { number += "." }
+            else { break }
+        }
+        while number.hasSuffix(".") { number.removeLast() }
+        return number.isEmpty ? nil : number
     }
 
     private static func validValue(_ value: String?) -> String? {

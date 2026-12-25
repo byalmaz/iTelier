@@ -124,7 +124,7 @@ struct RestoreView: View {
     private var downloadSize: String {
         let received = localizedByteCount( model.downloadBytesWritten)
         guard let total = model.downloadTotalBytes else { return L("\(received) reçus") }
-        return "\(received) sur \(localizedByteCount( total))"
+        return L("\(received) sur \(localizedByteCount(total))")
     }
     private func compatibility(_ firmware: FirmwareInfo) -> some View {
         let compatible = model.device.map { firmware.supports($0, mode: model.restoreMode) }

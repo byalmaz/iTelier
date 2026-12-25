@@ -94,7 +94,7 @@ struct WorkspaceView: View {
                                             }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
                                                 .background(device.id == model.selectedDeviceID ? Palette.accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 10))
                                                 .contentShape(Rectangle())
-                                        }.buttonStyle(.plain).disabled(model.isBackupBusy || model.isRefreshing)
+                                        }.buttonStyle(.plain).disabled(!model.canSelectDevice)
                                     }
                                 }
                             }.frame(height: min(210, CGFloat(max(1, model.devices.count)) * 58))

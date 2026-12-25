@@ -1,5 +1,11 @@
 # Tests du cœur
 
+## Préversion publiée — build 49
+
+La [préversion v0.2.0-beta.8](https://github.com/byalmaz/iTelier/releases/tag/v0.2.0-beta.8), publiée le 25 décembre 2026, distribue le DMG arm64 du build 49 et son fichier SHA-256. Le tag cible `38cfdd9449a07a0bc72532a102824c75f3b4f2b9`. Le [workflow macOS 51705614841](https://github.com/byalmaz/iTelier/actions/runs/51705614841) a réussi tous les contrôles.
+
+Le DMG fait **98 493 753 octets**, avec l’empreinte `75ecee195efabd5ce094677b3635f1141b444dc98b61d95b39c2b18a6c91f069`, identique à celle calculée par GitHub et à celle du fichier public téléchargé sans authentification. Le bundle et le DMG ont été construits depuis une copie propre du commit ; l’app contenue dans le DMG monté en lecture seule est identique au bundle.
+
 ## Build 49 — rapport PDF, sauvegardes, reprise des téléchargements, nouvelles versions
 
 Validation locale du 25 décembre 2026 : **210 tests du cœur réussis**, dont 18 nouveaux. Les PDF sont relus avec PDFKit (masquage, pagination, dix langues) ; les sauvegardes sont fictives, avec un vrai index SQLite ; les réponses HTTP sont simulées.
